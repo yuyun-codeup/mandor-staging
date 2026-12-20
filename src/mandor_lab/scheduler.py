@@ -70,6 +70,20 @@ class Dispatcher(Protocol):
         ...
 
 
+class ArtifactVerifier(Protocol):
+    """Minimal artifact reader used by recovery checks."""
+
+    def get_bytes(self, artifact: str) -> bytes:
+        ...
+
+
+class ScmHeadReader(Protocol):
+    """Minimal SCM head reader used by recovery checks."""
+
+    def current_head(self, repository: str, ref: str) -> str:
+        ...
+
+
 class FakeDispatcher:
     """Deterministic dispatcher for failure-injection and restart tests.
 
@@ -149,10 +163,20 @@ def classify_failure(error: BaseException) -> FailureDisposition:
 class Scheduler:
     """Coordinates durable dispatch intent and post-commit provider calls."""
 
-    def __init__(self, store: SQLiteStore, *, owner_id: str, lease_ttl: timedelta = timedelta(minutes=5)) -> None:
+    def __init__(
+        self,
+        store: SQLiteStore,
+        *,
+        owner_id: str,
+        lease_ttl: timedelta = timedelta(minutes=5),
+        artifact_store: ArtifactVerifier | None = None,
+        scm: ScmHeadReader | None = None,
+    ) -> None:
         self.store = store
         self.owner_id = owner_id
         self.lease_ttl = lease_ttl
+        self.artifact_store = artifact_store
+        self.scm = scm
 
     def schedule_attempt(
         self,
@@ -227,6 +251,29 @@ class Scheduler:
                     lease,
                     AttemptState(existing["state"]),
                     int(existing["version"]),
+                )
+
+            active = connection.execute(
+                """
+                SELECT attempt_id, state
+                FROM attempts
+                WHERE project_id = ? AND step_id = ?
+                  AND state IN ('pending', 'dispatching', 'dispatched', 'running', 'unknown', 'reconciling')
+                ORDER BY attempt_id
+                LIMIT 1
+                """,
+                (project_id, step_id),
+            ).fetchone()
+            if active is not None:
+                raise DomainError(
+                    ErrorCode.CONFLICT,
+                    "Step already has an active attempt",
+                    retryable=True,
+                    details={
+                        "step_id": step_id,
+                        "attempt_id": active["attempt_id"],
+                        "state": active["state"],
+                    },
                 )
 
             lease = self._acquire_lease(connection, project_id, attempt_id, lease_id, current, lease_expires)
@@ -521,7 +568,150 @@ class Scheduler:
             job_id = f"dispatch:{row['attempt_id']}"
             if job_id not in job_ids:
                 job_ids.append(job_id)
+        job_ids.extend(self._scan_artifact_recovery(project_id))
+        job_ids.extend(self._scan_target_recovery(project_id))
         return job_ids
+
+    def _scan_artifact_recovery(self, project_id: str) -> list[str]:
+        if self.artifact_store is None:
+            return []
+        rows = self.store._connection.execute(
+            "SELECT artifact_id, digest FROM artifacts WHERE project_id = ? ORDER BY artifact_id",
+            (project_id,),
+        ).fetchall()
+        recovery_ids: list[str] = []
+        for row in rows:
+            try:
+                self.artifact_store.get_bytes(row["digest"])
+            except DomainError as error:
+                recovery_id = self._record_recovery(
+                    project_id=project_id,
+                    resource_type="artifact",
+                    resource_id=row["artifact_id"],
+                    reason=error.code.value,
+                    payload={"digest": row["digest"], "error_code": error.code.value},
+                )
+                recovery_ids.append(recovery_id)
+                self._mark_project_publish_recovery(project_id)
+        return recovery_ids
+
+    def _scan_target_recovery(self, project_id: str) -> list[str]:
+        if self.scm is None:
+            return []
+        rows = self.store._connection.execute(
+            """
+            SELECT * FROM publish_operations
+            WHERE project_id = ? AND state IN ('queued', 'running', 'reconciling')
+            ORDER BY publish_operation_id
+            """,
+            (project_id,),
+        ).fetchall()
+        recovery_ids: list[str] = []
+        for row in rows:
+            expected = row["observed_target_head"]
+            if not expected:
+                continue
+            try:
+                observed = self.scm.current_head(row["target_repository_role"], row["target_ref"])
+            except DomainError as error:
+                observed = None
+                reason = error.code.value
+            else:
+                reason = "target_drift" if observed != expected else None
+            if reason is None:
+                continue
+            recovery_id = self._record_recovery(
+                project_id=project_id,
+                resource_type="publish_operation",
+                resource_id=row["publish_operation_id"],
+                reason=reason,
+                payload={
+                    "expected_target_head": expected,
+                    "observed_target_head": observed,
+                    "target_ref": row["target_ref"],
+                },
+            )
+            recovery_ids.append(recovery_id)
+            self._set_publish_reconciling(row)
+        return recovery_ids
+
+    def _mark_project_publish_recovery(self, project_id: str) -> None:
+        rows = self.store._connection.execute(
+            """
+            SELECT * FROM publish_operations
+            WHERE project_id = ? AND state IN ('queued', 'running')
+            ORDER BY publish_operation_id
+            """,
+            (project_id,),
+        ).fetchall()
+        for row in rows:
+            self._set_publish_reconciling(row)
+
+    def _set_publish_reconciling(self, row: sqlite3.Row) -> None:
+        self.store.compare_and_set(
+            "publish_operations",
+            row["publish_operation_id"],
+            int(row["version"]),
+            {"state": "reconciling"},
+            project_id=row["project_id"],
+        )
+
+    def _record_recovery(
+        self,
+        *,
+        project_id: str,
+        resource_type: str,
+        resource_id: str,
+        reason: str,
+        payload: dict[str, object],
+    ) -> str:
+        recovery_id = f"recovery:{resource_type}:{resource_id}"
+        now_text = _timestamp()
+        with self.store.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO recovery_records(
+                    recovery_id, project_id, resource_type, resource_id,
+                    state, reason, payload_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    recovery_id,
+                    project_id,
+                    resource_type,
+                    resource_id,
+                    "blocked",
+                    reason,
+                    json.dumps(payload, sort_keys=True),
+                    now_text,
+                    now_text,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO audit_records(
+                    audit_id, project_id, action, actor_id, occurred_at, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    f"audit:{recovery_id}",
+                    project_id,
+                    "recovery.blocked",
+                    "system",
+                    now_text,
+                    json.dumps(
+                        {
+                            "recovery_id": recovery_id,
+                            "resource_type": resource_type,
+                            "resource_id": resource_id,
+                            "reason": reason,
+                            **payload,
+                        },
+                        sort_keys=True,
+                    ),
+                ),
+            )
+        return recovery_id
 
     def _set_attempt_state(self, row: sqlite3.Row, target: AttemptState, **updates: str) -> int:
         current = AttemptState(row["state"])

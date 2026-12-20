@@ -16,7 +16,7 @@ def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
     migration_count = store._connection.execute(
         "SELECT COUNT(*) AS count FROM schema_migrations"
     ).fetchone()["count"]
-    assert migration_count == 1
+    assert migration_count == 2
     assert store._connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert store._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     store.close()
@@ -25,7 +25,7 @@ def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
     reopened.migrate()
     assert reopened._connection.execute(
         "SELECT COUNT(*) AS count FROM schema_migrations"
-    ).fetchone()["count"] == 1
+    ).fetchone()["count"] == 2
     reopened.close()
 
 
@@ -169,6 +169,7 @@ def test_lease_takeover_increments_fencing_and_rejects_stale_writer(tmp_path) ->
             second.fencing_token,
             {"state": "running"},
             project_id="project_1",
+            now=started + timedelta(seconds=6),
         ) == 3
 
 

@@ -11,10 +11,6 @@ from mandor_lab.scheduler import Scheduler
 from mandor_lab.storage import SQLiteStore
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known blocker: scheduler has no explicit step-scoped exclusivity policy",
-)
 def test_concurrent_attempts_for_one_step_are_rejected_or_policy_gated() -> None:
     with SQLiteStore.open() as database:
         database.create_project("project", "QA project")
@@ -45,10 +41,6 @@ def test_concurrent_attempts_for_one_step_are_rejected_or_policy_gated() -> None
         assert error.value.code is ErrorCode.CONFLICT
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known blocker: fenced_compare_and_set does not check lease expiry",
-)
 def test_expired_lease_cannot_mutate_a_fenced_row() -> None:
     with SQLiteStore.open() as database:
         database.create_project("project", "QA project")

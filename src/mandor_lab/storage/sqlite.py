@@ -271,6 +271,26 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON jobs(project_id, state, scheduled_at);
         """,
     ),
+    (
+        2,
+        """
+        CREATE TABLE IF NOT EXISTS recovery_records (
+            recovery_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            resource_type TEXT NOT NULL,
+            resource_id TEXT NOT NULL,
+            state TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (project_id, recovery_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_recovery_project_state
+            ON recovery_records(project_id, state);
+        """,
+    ),
 )
 
 _TABLE_PRIMARY_KEYS: dict[str, str] = {
@@ -288,6 +308,7 @@ _TABLE_PRIMARY_KEYS: dict[str, str] = {
     "audit_records": "audit_id",
     "jobs": "job_id",
     "dead_letters": "dead_letter_id",
+    "recovery_records": "recovery_id",
 }
 _FENCED_TABLES = {"attempts", "jobs"}
 _ALLOWED_UPDATE_COLUMNS: dict[str, set[str]] = {
@@ -568,6 +589,7 @@ class SQLiteStore:
         updates: Mapping[str, Any],
         *,
         project_id: str | None = None,
+        now: datetime | None = None,
     ) -> int:
         """Apply an update only when both version and fencing token are current."""
 
@@ -581,6 +603,7 @@ class SQLiteStore:
             project_id=project_id,
             fencing_token=fencing_token,
             error_code=ErrorCode.LEASE_LOST,
+            lease_check_at=now,
         )
 
     def _compare_and_set(
@@ -593,6 +616,7 @@ class SQLiteStore:
         project_id: str | None,
         fencing_token: int | None,
         error_code: ErrorCode,
+        lease_check_at: datetime | None = None,
     ) -> int:
         key = _TABLE_PRIMARY_KEYS.get(table)
         allowed = _ALLOWED_UPDATE_COLUMNS.get(table)
@@ -620,6 +644,43 @@ class SQLiteStore:
             f"WHERE {' AND '.join(predicates)}"
         )
         with self.transaction(immediate=True) as connection:
+            if fencing_token is not None:
+                fenced_row = connection.execute(
+                    f"SELECT project_id, lease_id FROM {table} WHERE {key} = ?",
+                    (row_id,),
+                ).fetchone()
+                scoped_project = project_id or (fenced_row["project_id"] if fenced_row else None)
+                lease_row = None
+                if fenced_row is not None and scoped_project is not None:
+                    if fenced_row["lease_id"]:
+                        lease_row = connection.execute(
+                            "SELECT fencing_token, expires_at FROM leases "
+                            "WHERE project_id = ? AND lease_id = ?",
+                            (scoped_project, fenced_row["lease_id"]),
+                        ).fetchone()
+                    else:
+                        resource_type = "attempt" if table == "attempts" else "job"
+                        lease_row = connection.execute(
+                            "SELECT fencing_token, expires_at FROM leases "
+                            "WHERE project_id = ? AND resource_type = ? AND resource_id = ? "
+                            "ORDER BY fencing_token DESC LIMIT 1",
+                            (scoped_project, resource_type, row_id),
+                        ).fetchone()
+                if (
+                    lease_row is None
+                    or int(lease_row["fencing_token"]) != fencing_token
+                    or lease_row["expires_at"] <= _timestamp(lease_check_at)
+                ):
+                    raise DomainError(
+                        ErrorCode.LEASE_LOST,
+                        "Lease is missing, expired, or fenced by a newer owner",
+                        retryable=True,
+                        details={
+                            "table": table,
+                            "row_id": row_id,
+                            "fencing_token": fencing_token,
+                        },
+                    )
             cursor = connection.execute(sql, parameters)
             if cursor.rowcount != 1:
                 raise DomainError(
