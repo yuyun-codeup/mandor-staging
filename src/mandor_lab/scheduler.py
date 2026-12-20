@@ -601,7 +601,7 @@ class Scheduler:
         rows = self.store._connection.execute(
             """
             SELECT * FROM publish_operations
-            WHERE project_id = ? AND state IN ('queued', 'running')
+            WHERE project_id = ? AND state IN ('queued', 'running', 'reconciling')
             ORDER BY publish_operation_id
             """,
             (project_id,),
