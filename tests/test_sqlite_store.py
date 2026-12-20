@@ -8,6 +8,7 @@ import pytest
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.storage import SQLiteStore
 
+
 def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
     path = tmp_path / "mandor.db"
     store = SQLiteStore.open(path)
