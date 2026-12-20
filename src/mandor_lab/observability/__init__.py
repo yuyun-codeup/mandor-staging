@@ -33,10 +33,10 @@ __all__ = [
     "ProjectionDeadLetter",
     "ProjectionEvent",
     "ProjectionResult",
+    "StructuredTraceLog",
+    "TraceRecord",
     "TransactionalOutbox",
     "audit_fingerprint",
     "redact",
-    "StructuredTraceLog",
-    "TraceRecord",
     "verify_audit_fingerprint",
 ]
