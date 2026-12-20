@@ -34,5 +34,8 @@ pytest
 ruff check .
 ```
 
+Foundation fixture dan transition tests menjadi gate sebelum storage atau adapter
+provider dikembangkan.
+
 Domain tidak boleh mengimpor adapter provider. Perubahan implementasi mengikuti
 contract dan acceptance test pada workspace desain.
