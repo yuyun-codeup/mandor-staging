@@ -221,6 +221,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             state TEXT NOT NULL,
             scheduled_at TEXT NOT NULL,
             lease_id TEXT,
+            fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
             UNIQUE (project_id, job_id)
         );
