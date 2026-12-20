@@ -364,7 +364,10 @@ class SQLiteStore:
             for version, statement in MIGRATIONS:
                 if version in applied:
                     continue
-                connection.executescript(statement)
+                for raw_statement in statement.split(";"):
+                    sql = raw_statement.strip()
+                    if sql:
+                        connection.execute(sql)
                 connection.execute(
                     "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
                     (version, _timestamp()),
@@ -652,7 +655,7 @@ class SQLiteStore:
                         retryable=True,
                         details={"resource_type": resource_type, "resource_id": resource_id},
                     )
-                if row["expires_at"] <= now_text and row["owner_id"] != owner_id:
+                if row["expires_at"] <= now_text:
                     token += 1
                 connection.execute(
                     """
