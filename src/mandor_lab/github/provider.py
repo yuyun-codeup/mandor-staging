@@ -285,7 +285,11 @@ class FixtureTokenExchange:
         _ensure_success(response)
         body = response.body
         forbidden_keys = {"token", "access_token", "jwt", "private_key", "private_key_pem"}
-        if forbidden_keys.intersection(body):
+        body_keys = {
+            re.sub(r"[^a-z0-9]+", "_", str(key).casefold()).strip("_")
+            for key in body
+        }
+        if forbidden_keys.intersection(body_keys):
             raise DomainError(
                 ErrorCode.FORBIDDEN,
                 "Provider response contains raw credential material",
@@ -449,6 +453,16 @@ class WebhookGuard:
             raise DomainError(ErrorCode.INVALID_REQUEST, "Webhook delivery scope is required")
         if self.replay_window.total_seconds() <= 0:
             raise ValueError("replay_window must be positive")
+        if issued_at.tzinfo is None:
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Webhook issued_at must be timezone-aware",
+            )
+        if now is not None and now.tzinfo is None:
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Webhook now must be timezone-aware",
+            )
         current = (now or datetime.now(UTC)).astimezone(UTC)
         issued = issued_at.astimezone(UTC)
         if abs((current - issued).total_seconds()) > self.replay_window.total_seconds():

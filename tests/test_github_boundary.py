@@ -73,7 +73,8 @@ def test_fixture_token_exchange_accepts_only_opaque_reference() -> None:
     )
     token = FixtureTokenExchange(transport, binding).exchange()
     assert token.secret_ref.name == "secret://github/install/7/token"
-    assert transport.requests[0].safe_dict()["headers"]["X-Private-Key-Ref"].startswith("secret://")
+    assert transport.requests[0].headers["X-Private-Key-Ref"].startswith("secret://")
+    assert transport.requests[0].safe_dict()["headers"]["X-Private-Key-Ref"] == "***REDACTED***"
 
     raw_transport = RecordedHttpTransport(
         {
@@ -86,6 +87,18 @@ def test_fixture_token_exchange_accepts_only_opaque_reference() -> None:
     with pytest.raises(DomainError) as forbidden:
         FixtureTokenExchange(raw_transport, binding).exchange()
     assert forbidden.value.code is ErrorCode.FORBIDDEN
+
+    case_variant = RecordedHttpTransport(
+        {
+            ("POST", url): HttpResponse(
+                201,
+                body={"Access-Token": "raw-token", "expires_at": "2027-01-01T00:00:00Z"},
+            )
+        }
+    )
+    with pytest.raises(DomainError) as case_forbidden:
+        FixtureTokenExchange(case_variant, binding).exchange()
+    assert case_forbidden.value.code is ErrorCode.FORBIDDEN
 
 
 def test_tracker_and_scm_capabilities_are_separate_and_pin_reviewed_head() -> None:
@@ -143,6 +156,10 @@ def test_webhook_signature_scope_expiry_and_delivery_dedupe() -> None:
     with pytest.raises(DomainError) as invalid:
         guard.accept(**{**arguments, "delivery_id": "delivery-2", "signature": "sha256=bad"})
     assert invalid.value.code is ErrorCode.FORBIDDEN
+
+    with pytest.raises(DomainError) as naive:
+        guard.accept(**{**arguments, "delivery_id": "delivery-naive", "issued_at": now.replace(tzinfo=None)})
+    assert naive.value.code is ErrorCode.INVALID_REQUEST
 
     with pytest.raises(DomainError) as expired:
         guard.accept(
