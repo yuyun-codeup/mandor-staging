@@ -35,7 +35,8 @@ ruff check .
 ```
 
 Foundation fixture dan transition tests menjadi gate sebelum storage atau adapter
-provider dikembangkan.
+provider dikembangkan. Merge memerlukan hasil CI hijau pada commit yang sedang
+direview.
 
 Domain tidak boleh mengimpor adapter provider. Perubahan implementasi mengikuti
 contract dan acceptance test pada workspace desain.
