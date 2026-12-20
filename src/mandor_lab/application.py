@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import sqlite3
 from typing import Any
 
 from mandor_lab.config import ConfigRegistry
@@ -68,6 +69,24 @@ class ApplicationBoundary:
                 request.correlation_id,
                 False,
                 error=ErrorEnvelope("invalid_request", str(error)),
+            )
+        except sqlite3.IntegrityError:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("conflict", "The requested resource conflicts with canonical state"),
+            )
+        except sqlite3.Error:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("storage_error", "The storage operation failed", retryable=True),
+            )
+        except Exception:  # noqa: BLE001
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("internal_error", "The application could not complete the request"),
             )
 
     def dispatch_command(self, request: CommandRequest) -> dict[str, Any]:
