@@ -397,6 +397,78 @@ class SQLiteStore:
                 (task_id, project_id, title, state, _timestamp()),
             )
 
+    def create_run(
+        self,
+        run_id: str,
+        project_id: str,
+        task_id: str,
+        *,
+        workflow_id: str = "default",
+        workflow_version: str = "1",
+        engine_id: str = "builtin",
+        engine_version: str = "1",
+        config_revision_id: str = "default",
+        state: str = "pending",
+    ) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO runs(
+                    run_id, project_id, task_id, workflow_id, workflow_version,
+                    engine_id, engine_version, config_revision_id, state, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    project_id,
+                    task_id,
+                    workflow_id,
+                    workflow_version,
+                    engine_id,
+                    engine_version,
+                    config_revision_id,
+                    state,
+                    _timestamp(),
+                ),
+            )
+
+    def create_step(
+        self,
+        step_id: str,
+        project_id: str,
+        run_id: str,
+        *,
+        kind: str = "implement",
+        role: str = "worker",
+        state: str = "pending",
+    ) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO steps(step_id, project_id, run_id, kind, role, state)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (step_id, project_id, run_id, kind, role, state),
+            )
+
+    def create_job(
+        self,
+        job_id: str,
+        project_id: str,
+        *,
+        kind: str = "test",
+        state: str = "pending",
+        scheduled_at: datetime | None = None,
+    ) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO jobs(job_id, project_id, kind, state, scheduled_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (job_id, project_id, kind, state, _timestamp(scheduled_at)),
+            )
+
     def create_attempt(
         self,
         attempt_id: str,
