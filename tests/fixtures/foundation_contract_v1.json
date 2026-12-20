@@ -1,0 +1,49 @@
+{
+  "schema": "mandor.foundation/1",
+  "event_envelope": {
+    "schema": "mandor.event/1",
+    "required_fields": [
+      "event_id",
+      "event_type",
+      "type_version",
+      "occurred_at",
+      "project_id",
+      "aggregate_type",
+      "aggregate_id",
+      "aggregate_version",
+      "actor_id",
+      "correlation_id",
+      "causation_id",
+      "payload"
+    ],
+    "aggregate_version_type": "integer"
+  },
+  "states": {
+    "task": ["ready", "claimed", "running", "review", "published", "failed", "cancelled"],
+    "run": ["pending", "running", "succeeded", "failed", "cancelled"],
+    "step": ["pending", "ready", "running", "waiting_gate", "succeeded", "blocked", "failed", "cancelled"],
+    "attempt": ["pending", "dispatching", "dispatched", "running", "succeeded", "failed", "timed_out", "cancelled", "unknown", "reconciling"],
+    "gate": ["waiting", "approved", "rejected"],
+    "publish": ["queued", "running", "succeeded", "failed", "unknown", "reconciling"]
+  },
+  "idempotency": {
+    "unique_scope": ["project_id", "command_name", "idempotency_key"],
+    "same_key_same_payload": "return_original_result",
+    "same_key_different_payload": "conflict",
+    "retention": "retain_for_audit_and_replay_policy"
+  },
+  "outbox": {
+    "state_mutation_and_event_are_atomic": true,
+    "side_effect_before_commit": false,
+    "consumer_deduplication_key": ["consumer_id", "event_id"],
+    "replay_preserves_event_id": true
+  },
+  "v1_defaults": {
+    "project_mode": "single_project",
+    "repository_mode": "single_primary_repository",
+    "artifact_backend": "local_content_addressed_sha256",
+    "provider_mode": "fake_or_local_only",
+    "publish_gate": "human_approval_required",
+    "network_required_for_core_tests": false
+  }
+}
