@@ -1,5 +1,3 @@
-import pytest
-
 from mandor_lab.domain.ids import new_id
 from mandor_lab.domain.models import Attempt, Run, Task
 from mandor_lab.domain.states import AttemptState, RunState, TaskState
