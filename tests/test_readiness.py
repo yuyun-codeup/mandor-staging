@@ -141,7 +141,7 @@ def test_project_scope_and_missing_metrics_are_safe_and_redacted() -> None:
 def test_invalid_secret_reference_and_negative_metric_are_rejected() -> None:
     with pytest.raises(ValueError):
         SecretReference("raw secret value", True)
-    with pytest.raises(TypeError):
+    with pytest.raises(ValueError):
         replace(_evidence(), queue_depth=-1)
 
 

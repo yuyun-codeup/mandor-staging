@@ -78,10 +78,10 @@ class ReadinessInput:
         if not isinstance(self.project_id, str) or not _OPAQUE_REF.fullmatch(self.project_id):
             raise ValueError("project_id must be a bounded opaque identifier")
         for value in (self.schema_version, self.expected_schema_version):
-            if value is not None and (
-                isinstance(value, bool) or not isinstance(value, int) or value < 0
-            ):
-                raise TypeError("schema versions must be non-negative integers or None")
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+                raise TypeError("schema versions must be integers or None")
+            if value is not None and value < 0:
+                raise ValueError("schema versions must be non-negative")
         if not isinstance(self.required_capabilities, tuple) or not self.required_capabilities:
             raise ValueError("required_capabilities must be an explicit non-empty tuple")
         if any(
@@ -111,10 +111,10 @@ class ReadinessInput:
             self.recovery_count,
             self.recovery_limit,
         ):
-            if value is not None and (
-                isinstance(value, bool) or not isinstance(value, int) or value < 0
-            ):
-                raise TypeError("count and limit values must be non-negative integers")
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+                raise TypeError("count and limit values must be integers")
+            if value is not None and value < 0:
+                raise ValueError("count and limit values must be non-negative")
         for value in (
             self.outbox_age_seconds,
             self.outbox_age_limit_seconds,
@@ -122,9 +122,11 @@ class ReadinessInput:
             self.backup_max_age_seconds,
         ):
             if value is not None and (
-                isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
+                isinstance(value, bool) or not isinstance(value, (int, float))
             ):
-                raise TypeError("age values must be non-negative numbers")
+                raise TypeError("age values must be numbers")
+            if value is not None and value < 0:
+                raise ValueError("age values must be non-negative")
         for value in (
             self.integrity_ok,
             self.config_valid,
