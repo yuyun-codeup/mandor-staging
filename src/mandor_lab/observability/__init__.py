@@ -2,9 +2,18 @@
 
 from .audit import AuditEntry, AuditLog
 from .audit_integrity import AuditIntegrity, audit_fingerprint, verify_audit_fingerprint
+from .metrics import MetricSnapshot, ObservabilityMetrics
 from .outbox import DeliveryResult, OutboxConsumer, OutboxEvent, TransactionalOutbox
+from .projection import (
+    ProjectionCheckpoint,
+    ProjectionConsumer,
+    ProjectionDeadLetter,
+    ProjectionEvent,
+    ProjectionResult,
+)
 from .read_model import HealthSnapshot, MetricsSnapshot, OperatorReadModel, OperatorRow
 from .redaction import redact
+from .traces import StructuredTraceLog, TraceRecord
 
 __all__ = [
     "AuditEntry",
@@ -12,11 +21,20 @@ __all__ = [
     "AuditLog",
     "DeliveryResult",
     "HealthSnapshot",
+    "MetricSnapshot",
     "MetricsSnapshot",
+    "ObservabilityMetrics",
     "OperatorReadModel",
     "OperatorRow",
     "OutboxConsumer",
     "OutboxEvent",
+    "ProjectionCheckpoint",
+    "ProjectionConsumer",
+    "ProjectionDeadLetter",
+    "ProjectionEvent",
+    "ProjectionResult",
+    "StructuredTraceLog",
+    "TraceRecord",
     "TransactionalOutbox",
     "audit_fingerprint",
     "redact",
