@@ -1,6 +1,5 @@
 """Stable command/query transport primitives."""
 
-from .local import LocalTransport
 from .protocol import (
     CommandRequest,
     ErrorEnvelope,
@@ -17,3 +16,13 @@ __all__ = [
     "ResponseEnvelope",
     "parse_request",
 ]
+
+
+def __getattr__(name: str):
+    """Load LocalTransport lazily to keep application imports acyclic."""
+
+    if name == "LocalTransport":
+        from .local import LocalTransport
+
+        return LocalTransport
+    raise AttributeError(name)
