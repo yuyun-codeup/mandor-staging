@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
+
+from mandor_lab.readiness import (
+    CheckResult,
+    ReadinessEvaluator,
+    ReadinessInput,
+    ReadinessReason,
+)
 
 from mandor_lab.config import ConfigRegistry
 from mandor_lab.domain.errors import DomainError
@@ -39,11 +46,18 @@ class ApplicationBoundary:
         config_registry: ConfigRegistry | None = None,
         workflow_registry: Any | None = None,
         read_model: OperatorReadModel | None = None,
+        readiness_evidence: Callable[[str], ReadinessInput | None]
+        | Mapping[str, ReadinessInput]
+        | None = None,
+        liveness_probe: Callable[[], bool] | None = None,
     ) -> None:
         self.store = store
         self.config_registry = config_registry or ConfigRegistry()
         self.workflow_registry = workflow_registry
         self.read_model = read_model or OperatorReadModel(store._connection)
+        self.readiness_evidence = readiness_evidence
+        self.liveness_probe = liveness_probe
+        self.readiness_evaluator = ReadinessEvaluator()
 
     def handle(self, request: CommandRequest | QueryRequest) -> ResponseEnvelope:
         try:
@@ -88,6 +102,81 @@ class ApplicationBoundary:
                 False,
                 error=ErrorEnvelope("internal_error", "The application could not complete the request"),
             )
+
+
+    def _read_liveness(self) -> dict[str, object]:
+        if self.liveness_probe is None:
+            return {
+                "alive": False,
+                "reason_code": "liveness_source_unavailable",
+                "message": "liveness evidence source is not configured",
+            }
+        try:
+            alive = self.liveness_probe()
+        except Exception as error:  # noqa: BLE001
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Liveness evidence is malformed",
+            ) from error
+        if not isinstance(alive, bool):
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Liveness evidence is malformed",
+            )
+        return self.readiness_evaluator.liveness(process_alive=alive).safe_dict()
+
+    def _read_readiness(self, project_id: str) -> dict[str, object]:
+        evidence_source = self.readiness_evidence
+        if evidence_source is None:
+            return self._missing_readiness(project_id)
+        try:
+            evidence = (
+                evidence_source(project_id)
+                if callable(evidence_source)
+                else evidence_source.get(project_id)
+            )
+        except Exception as error:  # noqa: BLE001
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Readiness evidence is malformed",
+                details={"project_id": project_id},
+            ) from error
+        if evidence is None:
+            return self._missing_readiness(project_id)
+        if not isinstance(evidence, ReadinessInput):
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Readiness evidence is malformed",
+                details={"project_id": project_id},
+            )
+        try:
+            report = self.readiness_evaluator.evaluate(
+                evidence,
+                requested_project_id=project_id,
+            )
+        except (TypeError, ValueError) as error:
+            raise DomainError(
+                ErrorCode.INVALID_REQUEST,
+                "Readiness evidence is malformed",
+                details={"project_id": project_id},
+            ) from error
+        return report.safe_dict()
+
+    @staticmethod
+    def _missing_readiness(project_id: str) -> dict[str, object]:
+        return {
+            "project_id": project_id,
+            "ready": False,
+            "checks": [
+                CheckResult(
+                    "evidence_source",
+                    False,
+                    ReadinessReason.EVIDENCE_UNAVAILABLE,
+                    "readiness evidence source is not configured",
+                ).safe_dict()
+            ],
+            "publish_authorized": False,
+        }
 
     def dispatch_command(self, request: CommandRequest) -> dict[str, Any]:
         payload = request.payload
@@ -163,6 +252,13 @@ class ApplicationBoundary:
         if name == "health":
             project_id = payload.get("project_id")
             return self.read_model.health(str(project_id) if project_id else None).safe_dict()
+        if name == "liveness":
+            return self._read_liveness()
+        if name == "readiness":
+            project_id = _required(payload, "project_id")
+            if not isinstance(project_id, str):
+                raise ValueError("project_id must be a string")
+            return self._read_readiness(project_id)
         if name == "metrics":
             return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
         query_map = {

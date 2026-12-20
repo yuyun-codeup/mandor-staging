@@ -1,0 +1,30 @@
+# Kontrak query liveness dan readiness (local/fake)
+
+PR ini menambahkan query eksplisit pada ApplicationBoundary:
+
+- query name liveness, tanpa project scope, membaca liveness probe yang di-inject;
+- query name readiness, wajib menerima project_id dan membaca evidence source
+  local/fake yang di-inject.
+
+Tidak ada query yang mengambil credential, menghubungi provider, atau mengubah
+canonical state. Output readiness selalu publish_authorized=false dan bukan izin
+publish/merge/approval.
+
+## Perilaku fail-closed
+
+- Evidence source tidak dikonfigurasi: response tetap operator-safe dengan
+  ready=false dan reason_code evidence_unavailable.
+- Evidence source mengembalikan tipe salah, malformed, atau melempar exception:
+  error envelope invalid_request stabil; exception/raw payload tidak diteruskan.
+- Evidence project berbeda dari project_id query: response berhasil dibaca tetapi
+  ready=false dengan reason_code project_scope_mismatch.
+- Liveness tidak dikonflasikan dengan readiness. Liveness true tidak mengubah
+  readiness, dan liveness source yang hilang menghasilkan alive=false.
+- Check output mewarisi redaction transport dan tidak memantulkan secret
+  reference names atau provider payload.
+
+## Batasan
+
+Evidence ini hanya seam injected local/fake. Measurement staging, provider health,
+secret resolution/key rotation, backup rehearsal, owner sign-off, dan go/no-go
+tetap external-gated sesuai docs/production-readiness.md dan issue #12.
