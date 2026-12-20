@@ -34,6 +34,16 @@ def _safe_id(value: str, name: str) -> str:
     return value
 
 
+def _json_safe(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return f"<{type(value).__name__}>"
+
+
 def _category(value: str, allowed: set[str], name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty category")
@@ -60,7 +70,7 @@ class TraceRecord:
             "operation": self.operation,
             "status": self.status,
             "occurred_at": self.occurred_at,
-            "payload": redact(dict(self.payload)),
+            "payload": _json_safe(redact(dict(self.payload))),
         }
 
 
@@ -91,7 +101,7 @@ class StructuredTraceLog:
             _category(operation, _OPERATIONS, "operation"),
             _category(status, _STATUSES, "status"),
             _timestamp(),
-            redact(dict(payload or {})),
+            _json_safe(redact(dict(payload or {}))),
         )
         with self._lock:
             self._records.append(record)
