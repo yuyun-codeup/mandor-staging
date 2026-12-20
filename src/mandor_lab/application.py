@@ -1,0 +1,189 @@
+"""Policy-preserving application command/query boundary."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Mapping
+from typing import Any
+
+from mandor_lab.config import ConfigRegistry
+from mandor_lab.domain.errors import DomainError
+from mandor_lab.observability.read_model import OperatorReadModel
+from mandor_lab.transport.protocol import (
+    CommandRequest,
+    ErrorEnvelope,
+    QueryRequest,
+    ResponseEnvelope,
+)
+
+
+def _required(payload: Mapping[str, Any], key: str) -> Any:
+    value = payload.get(key)
+    if value is None or value == "":
+        raise ValueError(f"{key} is required")
+    return value
+
+
+class ApplicationBoundary:
+    """The only mutation/query surface exposed to a transport.
+
+    Commands are an explicit allow-list.  There is intentionally no generic
+    SQL or arbitrary adapter invocation, so a transport cannot bypass domain
+    policy by forwarding an unknown operation.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: Any,
+        config_registry: ConfigRegistry | None = None,
+        workflow_registry: Any | None = None,
+        read_model: OperatorReadModel | None = None,
+    ) -> None:
+        self.store = store
+        self.config_registry = config_registry or ConfigRegistry()
+        self.workflow_registry = workflow_registry
+        self.read_model = read_model or OperatorReadModel(store._connection)
+
+    def handle(self, request: CommandRequest | QueryRequest) -> ResponseEnvelope:
+        try:
+            data = (
+                self.dispatch_command(request)
+                if isinstance(request, CommandRequest)
+                else self.execute_query(request)
+            )
+            return ResponseEnvelope(request.correlation_id, True, data=data)
+        except DomainError as error:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope(
+                    str(getattr(error.code, "value", error.code)),
+                    error.message,
+                    error.retryable,
+                    error.details,
+                ),
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("invalid_request", str(error)),
+            )
+        except sqlite3.IntegrityError:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("conflict", "The requested resource conflicts with canonical state"),
+            )
+        except sqlite3.Error:
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("storage_error", "The storage operation failed", retryable=True),
+            )
+        except Exception:  # noqa: BLE001
+            return ResponseEnvelope(
+                request.correlation_id,
+                False,
+                error=ErrorEnvelope("internal_error", "The application could not complete the request"),
+            )
+
+    def dispatch_command(self, request: CommandRequest) -> dict[str, Any]:
+        payload = request.payload
+        name = request.name
+        if name == "create_project":
+            self.store.create_project(str(_required(payload, "project_id")), str(_required(payload, "name")))
+            return {"status": "accepted", "command": name}
+        if name == "create_task":
+            self.store.create_task(
+                str(_required(payload, "task_id")),
+                str(_required(payload, "project_id")),
+                str(_required(payload, "title")),
+                state=str(payload.get("state", "ready")),
+            )
+            return {"status": "accepted", "command": name}
+        if name == "create_run":
+            self.store.create_run(
+                str(_required(payload, "run_id")),
+                str(_required(payload, "project_id")),
+                str(_required(payload, "task_id")),
+                workflow_id=str(payload.get("workflow_id", "default")),
+                workflow_version=str(payload.get("workflow_version", "1")),
+                engine_id=str(payload.get("engine_id", "builtin")),
+                engine_version=str(payload.get("engine_version", "1")),
+                config_revision_id=str(payload.get("config_revision_id", "default")),
+                state=str(payload.get("state", "pending")),
+            )
+            return {"status": "accepted", "command": name}
+        if name == "create_job":
+            self.store.create_job(
+                str(_required(payload, "job_id")),
+                str(_required(payload, "project_id")),
+                kind=str(payload.get("kind", "test")),
+                state=str(payload.get("state", "pending")),
+            )
+            return {"status": "accepted", "command": name}
+        if name == "create_config_revision":
+            revision = self.config_registry.create_revision(
+                project_id=str(_required(payload, "project_id")),
+                revision_id=str(_required(payload, "revision_id")),
+                version=int(_required(payload, "version")),
+                payload=payload.get("config", {}),
+            )
+            return {"status": "accepted", "revision": revision.safe_dict()}
+        if name == "activate_config":
+            revision = self.config_registry.activate(
+                str(_required(payload, "project_id")), str(_required(payload, "revision_id"))
+            )
+            return {"status": "accepted", "revision": revision.safe_dict()}
+        if name == "rollback_config":
+            revision = self.config_registry.rollback(
+                str(_required(payload, "project_id")), str(_required(payload, "revision_id"))
+            )
+            return {"status": "accepted", "revision": revision.safe_dict()}
+        if name == "register_workflow":
+            if self.workflow_registry is None:
+                raise ValueError("workflow registry is not configured")
+            from mandor_lab.workflows import WorkflowDefinition
+
+            definition = WorkflowDefinition(
+                workflow_id=str(_required(payload, "workflow_id")),
+                version=str(_required(payload, "version")),
+                steps=tuple(str(step) for step in payload.get("steps", ())),
+                metadata=payload.get("metadata", {}),
+            )
+            self.workflow_registry.register(definition)
+            return {"status": "accepted", "workflow": definition.safe_dict()}
+        raise ValueError(f"unsupported command: {name}")
+
+    def execute_query(self, request: QueryRequest) -> Any:
+        payload = request.payload
+        name = request.name
+        if name == "health":
+            project_id = payload.get("project_id")
+            return self.read_model.health(str(project_id) if project_id else None).safe_dict()
+        if name == "metrics":
+            return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
+        query_map = {
+            "runs": self.read_model.list_runs,
+            "jobs": self.read_model.list_jobs,
+            "outbox": self.read_model.list_outbox,
+            "dead_letters": self.read_model.list_dead_letters,
+            "audit": self.read_model.list_audit,
+            "recovery": self.read_model.list_recovery,
+        }
+        if name in query_map:
+            project_id = str(_required(payload, "project_id"))
+            rows = query_map[name](project_id, limit=int(payload.get("limit", 100)))
+            return {"items": [row.safe_dict() for row in rows]}
+        if name == "config_revisions":
+            project_id = str(_required(payload, "project_id"))
+            return {
+                "items": [revision.safe_dict() for revision in self.config_registry.list_revisions(project_id)]
+            }
+        if name == "workflows":
+            if self.workflow_registry is None:
+                raise ValueError("workflow registry is not configured")
+            return {"items": [definition.safe_dict() for definition in self.workflow_registry.list()]}
+        raise ValueError(f"unsupported query: {name}")
