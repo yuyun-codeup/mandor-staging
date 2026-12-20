@@ -28,3 +28,18 @@ publish/merge/approval.
 Evidence ini hanya seam injected local/fake. Measurement staging, provider health,
 secret resolution/key rotation, backup rehearsal, owner sign-off, dan go/no-go
 tetap external-gated sesuai docs/production-readiness.md dan issue #12.
+
+## Kontrak regression
+
+Invalid request and probe-failure paths are part of the local/fake contract:
+
+- readiness tanpa, kosong, whitespace, atau non-string project_id menghasilkan
+  error envelope `invalid_request` dengan correlation ID yang dipertahankan;
+- liveness probe yang melempar exception atau mengembalikan non-bool menghasilkan
+  `invalid_request` tanpa raw exception, secret, atau payload;
+- invalid query tidak memutasi canonical state dan tidak menambahkan
+  `publish_authorized`; test matrix berada di
+  `tests/test_readiness_boundary.py`.
+
+Semua bukti di bagian ini adalah regression test local/fake, bukan evidence
+staging atau production.
