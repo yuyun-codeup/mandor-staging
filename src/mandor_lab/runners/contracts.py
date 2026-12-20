@@ -150,8 +150,8 @@ class RunnerRequest:
             raise ValueError("timeout must be positive")
         if self.heartbeat_timeout.total_seconds() <= 0:
             raise ValueError("heartbeat_timeout must be positive")
-        if not self.account_ref.strip():
-            raise ValueError("account_ref must be non-empty")
+        _validate_ref(self.account_ref, "account_ref")
+        assert_secret_reference_only(self.account_ref, path="account_ref")
         if not self.retention_acknowledged:
             raise DomainError(
                 ErrorCode.POLICY_FAILED,
@@ -203,7 +203,7 @@ class ProcessStatus:
         _validate_ref(self.attempt_id, "attempt_id")
         _validate_ref(self.external_handle, "external_handle")
         if not isinstance(self.heartbeat_at, str) or not isinstance(self.deadline_at, str):
-            raise ValueError("status timestamps must be strings")
+            raise TypeError("status timestamps must be strings")
 
     def safe_dict(self) -> dict[str, object]:
         return {
