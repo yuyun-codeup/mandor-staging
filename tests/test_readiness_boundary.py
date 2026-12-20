@@ -215,8 +215,6 @@ def test_liveness_probe_failures_are_safe_and_redacted() -> None:
         raise RuntimeError("opaque probe secret")
 
     probes = (lambda: "true", raising_probe)
-    store, _ = _transport()
-    store.close()
     for index, probe in enumerate(probes):
         store, transport = _transport(liveness_probe=probe)
         try:
