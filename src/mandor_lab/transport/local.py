@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mandor_lab.application import ApplicationBoundary
-from mandor_lab.transport.protocol import ResponseEnvelope, parse_request
+from mandor_lab.transport.protocol import ErrorEnvelope, ResponseEnvelope, parse_request
 
 
 class LocalTransport:
@@ -24,16 +24,6 @@ class LocalTransport:
             response = ResponseEnvelope(
                 correlation_id,
                 False,
-                error={
-                    "code": "invalid_request",
-                    "message": str(error),
-                    "retryable": False,
-                },
+                error=ErrorEnvelope("invalid_request", str(error)),
             )
-            # Keep malformed requests in the same safe envelope shape.
-            return {
-                "correlation_id": response.correlation_id,
-                "ok": False,
-                "error": response.error,
-            }
         return response.safe_dict()
