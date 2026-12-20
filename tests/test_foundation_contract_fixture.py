@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "foundation_contract_v1.json"
 
 
