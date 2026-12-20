@@ -7,8 +7,8 @@ the immutable snapshot without becoming a source of canonical state.
 
 from __future__ import annotations
 
-from collections import Counter
 import re
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -169,7 +169,7 @@ class ObservabilityMetrics:
                 if not values:
                     continue
                 ordered = sorted(values)
-                index = min(len(ordered) - 1, int(round(0.5 * (len(ordered) - 1))))
+                index = min(len(ordered) - 1, round(0.5 * (len(ordered) - 1)))
                 suffix = _format_labels(labels)
                 observations[f"{name}{suffix}"] = {
                     "count": len(values),
