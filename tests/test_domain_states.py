@@ -51,3 +51,9 @@ def test_cross_aggregate_transition_is_rejected() -> None:
     with pytest.raises(DomainError) as exc_info:
         transition(TaskState.READY, RunState.RUNNING)
     assert exc_info.value.code is ErrorCode.INVALID_TRANSITION
+
+
+def test_invalid_transition_exposes_safe_details() -> None:
+    with pytest.raises(DomainError) as exc_info:
+        transition(TaskState.PUBLISHED, TaskState.READY)
+    assert exc_info.value.details == {"from": "published", "to": "ready"}
