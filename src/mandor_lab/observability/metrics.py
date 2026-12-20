@@ -42,6 +42,15 @@ _ALLOWED_LABEL_KEYS = {
     "slo",
 }
 _SAFE_LABEL_VALUE = re.compile(r"^[A-Za-z0-9_.:/-]{1,32}$")
+_ALLOWED_LABEL_VALUES = {
+    "operation": {"run", "command", "query", "projection", "scheduler", "outbox", "other"},
+    "resource_type": {"attempt", "job", "lease", "project", "run", "other"},
+    "backend": {"local", "object_store", "fake", "other"},
+    "provider": {"github", "local", "fake", "other"},
+    "error_class": {"timeout", "rate_limit", "auth", "conflict", "unavailable", "other"},
+    "quota": {"runner", "storage", "provider", "project", "other"},
+    "slo": {"latency", "availability", "recovery", "other"},
+}
 
 
 def _timestamp() -> str:
@@ -56,7 +65,10 @@ def _label_key(labels: Mapping[str, Any] | None) -> tuple[tuple[str, str], ...]:
             continue
         value_text = str(redact(value))
         # Keep labels bounded and enum-like; never retain arbitrary payload text.
-        if not _SAFE_LABEL_VALUE.fullmatch(value_text):
+        if (
+            not _SAFE_LABEL_VALUE.fullmatch(value_text)
+            or value_text not in _ALLOWED_LABEL_VALUES.get(key_text, {"other"})
+        ):
             value_text = "other"
         safe.append((key_text[:_MAX_LABEL_LENGTH], value_text))
     return tuple(sorted(safe))
