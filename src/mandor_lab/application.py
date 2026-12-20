@@ -6,16 +6,15 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from mandor_lab.config import ConfigRegistry
+from mandor_lab.domain.errors import DomainError, ErrorCode
+from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.readiness import (
     CheckResult,
     ReadinessEvaluator,
     ReadinessInput,
     ReadinessReason,
 )
-
-from mandor_lab.config import ConfigRegistry
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.transport.protocol import (
     CommandRequest,
     ErrorEnvelope,
@@ -113,7 +112,7 @@ class ApplicationBoundary:
             }
         try:
             alive = self.liveness_probe()
-        except Exception as error:  # noqa: BLE001
+        except Exception as error
             raise DomainError(
                 ErrorCode.INVALID_REQUEST,
                 "Liveness evidence is malformed",
