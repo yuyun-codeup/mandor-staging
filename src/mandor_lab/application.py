@@ -14,7 +14,7 @@ from mandor_lab.readiness import (
 )
 
 from mandor_lab.config import ConfigRegistry
-from mandor_lab.domain.errors import DomainError
+from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.transport.protocol import (
     CommandRequest,
