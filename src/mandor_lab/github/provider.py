@@ -302,7 +302,7 @@ class FixtureTokenExchange:
                 "Provider token exchange did not return a secret reference",
             )
         try:
-            expires_at = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+            expires_at = datetime.fromisoformat(expiry)
             token_ref = SecretRef(raw_ref)
         except (TypeError, ValueError) as error:
             raise DomainError(
