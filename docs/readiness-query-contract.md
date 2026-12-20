@@ -29,7 +29,7 @@ Evidence ini hanya seam injected local/fake. Measurement staging, provider healt
 secret resolution/key rotation, backup rehearsal, owner sign-off, dan go/no-go
 tetap external-gated sesuai docs/production-readiness.md dan issue #12.
 
-## Regression contract
+## Kontrak regression
 
 Invalid request and probe-failure paths are part of the local/fake contract:
 
