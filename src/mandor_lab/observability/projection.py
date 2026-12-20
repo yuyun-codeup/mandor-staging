@@ -6,7 +6,6 @@ outbox records, and all materialized payloads are redacted before storage.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -67,7 +66,7 @@ class ProjectionEvent:
         if self.schema_version != 1:
             raise ValueError("unsupported projection event schema version")
         if not isinstance(self.payload, Mapping):
-            raise ValueError("event payload must be an object")
+            raise TypeError("event payload must be an object")
 
     @classmethod
     def from_value(cls, value: ProjectionEvent | Mapping[str, Any] | Any) -> ProjectionEvent:
@@ -93,15 +92,16 @@ class ProjectionEvent:
             )
         attributes = ("event_id", "project_id", "event_type", "payload")
         if all(hasattr(value, attr) for attr in attributes):
-            payload = getattr(value, "payload")
-            sequence = getattr(value, "sequence", payload.get("sequence", 0))
+            payload = value.payload
+            sequence = value.sequence if hasattr(value, "sequence") else payload.get("sequence", 0)
+            created_at = value.created_at if hasattr(value, "created_at") else ""
             return cls(
-                event_id=_id(getattr(value, "event_id"), "event_id"),
-                project_id=_id(getattr(value, "project_id"), "project_id"),
-                event_type=_id(getattr(value, "event_type"), "event_type"),
+                event_id=_id(value.event_id, "event_id"),
+                project_id=_id(value.project_id, "project_id"),
+                event_type=_id(value.event_type, "event_type"),
                 payload=dict(payload),
                 sequence=int(sequence),
-                created_at=str(getattr(value, "created_at", "")),
+                created_at=str(created_at),
             )
         raise TypeError("value is not a projection event")
 
