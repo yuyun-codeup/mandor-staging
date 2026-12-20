@@ -26,5 +26,13 @@ Semua core test harus berjalan tanpa network, credential, atau provider account.
 
 ## Development
 
-Command test dan lint akan ditambahkan bersama package skeleton pada branch
-implementasi pertama. Domain tidak boleh mengimpor adapter provider.
+Setelah environment Python 3.11 aktif:
+
+```bash
+python -m pip install -e ".[dev]"
+pytest
+ruff check .
+```
+
+Domain tidak boleh mengimpor adapter provider. Perubahan implementasi mengikuti
+contract dan acceptance test pada workspace desain.
