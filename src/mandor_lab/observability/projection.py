@@ -31,6 +31,16 @@ def _id(value: Any, name: str) -> str:
     return value
 
 
+def _json_safe(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return f"<{type(value).__name__}>"
+
+
 @dataclass(frozen=True)
 class ProjectionEvent:
     """The event fields required by a local projection."""
@@ -128,7 +138,7 @@ class ProjectionDeadLetter:
             "reason": self.reason,
             "attempts": self.attempts,
             "created_at": self.created_at,
-            "payload": redact(dict(self.event.payload)),
+            "payload": _json_safe(redact(dict(self.event.payload))),
         }
 
 
@@ -262,7 +272,7 @@ class ProjectionConsumer:
     def rows(self, project_id: str) -> dict[str, dict[str, Any]]:
         _id(project_id, "project_id")
         with self._lock:
-            return redact(json.loads(json.dumps(self._rows.get(project_id, {}))))
+            return _json_safe(redact(self._rows.get(project_id, {})))
 
     def dead_letters(self, project_id: str | None = None) -> tuple[dict[str, Any], ...]:
         with self._lock:
@@ -295,7 +305,7 @@ class ProjectionConsumer:
             current = pending
 
     def _apply(self, event: ProjectionEvent) -> None:
-        payload = dict(redact(dict(event.payload)))
+        payload = dict(_json_safe(redact(dict(event.payload))))
         if payload.pop("__projection_error__", False):
             raise ValueError("projection event rejected by local projector")
         entity_id = payload.pop("entity_id", event.event_id)
