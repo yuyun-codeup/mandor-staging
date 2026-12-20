@@ -43,3 +43,11 @@ Invalid request and probe-failure paths are part of the local/fake contract:
 
 Semua bukti di bagian ini adalah regression test local/fake, bukan evidence
 staging atau production.
+
+## Preflight evidence lookup
+
+Validasi project scope dijalankan sebelum evidence lookup. Regression matrix
+memastikan request dengan project_id missing, kosong, whitespace, atau non-string
+menghasilkan invalid_request tanpa memanggil readiness_evidence callable/mapping.
+Kontrol project valid memanggil evidence source tepat satu kali. Bukti ini
+hanya local/fake dan tidak menyatakan provider atau staging telah diuji.

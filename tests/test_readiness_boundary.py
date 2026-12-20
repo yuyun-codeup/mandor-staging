@@ -269,3 +269,67 @@ def test_invalid_readiness_request_does_not_mutate_health_or_authorize_publish()
         assert before["data"] == after["data"]
     finally:
         store.close()
+
+
+def test_invalid_readiness_scope_skips_evidence_lookup_and_valid_calls_once() -> None:
+    calls: list[str] = []
+
+    def evidence_source(project_id: str) -> ReadinessInput:
+        calls.append(project_id)
+        return _evidence(project_id)
+
+    store, transport = _transport(readiness_evidence=evidence_source)
+    try:
+        before = transport.handle(
+            {
+                "kind": "query",
+                "name": "health",
+                "correlation_id": "corr-preflight-before",
+                "payload": {},
+            }
+        )
+        invalid_cases = (
+            {},
+            {"project_id": ""},
+            {"project_id": " "},
+            {"project_id": 7},
+        )
+        for index, payload in enumerate(invalid_cases):
+            response = transport.handle(
+                {
+                    "kind": "query",
+                    "name": "readiness",
+                    "correlation_id": f"corr-preflight-invalid-{index}",
+                    "payload": payload,
+                }
+            )
+            assert response["ok"] is False
+            assert response["correlation_id"] == f"corr-preflight-invalid-{index}"
+            assert response["error"]["code"] == "invalid_request"
+            assert "publish_authorized" not in response
+        assert calls == []
+
+        valid = transport.handle(
+            {
+                "kind": "query",
+                "name": "readiness",
+                "correlation_id": "corr-preflight-valid",
+                "payload": {"project_id": "project-1"},
+            }
+        )
+        assert valid["ok"] is True
+        assert valid["correlation_id"] == "corr-preflight-valid"
+        assert valid["data"]["publish_authorized"] is False
+        assert calls == ["project-1"]
+
+        after = transport.handle(
+            {
+                "kind": "query",
+                "name": "health",
+                "correlation_id": "corr-preflight-after",
+                "payload": {},
+            }
+        )
+        assert before["data"] == after["data"]
+    finally:
+        store.close()
