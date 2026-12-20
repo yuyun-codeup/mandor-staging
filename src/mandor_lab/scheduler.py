@@ -529,7 +529,20 @@ class Scheduler:
             (project_id,),
         ).fetchall()
         for row in attempts:
-            self._set_attempt_state(row, AttemptState.UNKNOWN)
+            try:
+                self._set_attempt_state(row, AttemptState.UNKNOWN)
+            except DomainError as error:
+                if error.code is not ErrorCode.LEASE_LOST:
+                    raise
+                recovery_id = self._record_recovery(
+                    project_id=project_id,
+                    resource_type="attempt",
+                    resource_id=row["attempt_id"],
+                    reason=error.code.value,
+                    payload={"attempt_id": row["attempt_id"]},
+                )
+                if recovery_id not in job_ids:
+                    job_ids.append(recovery_id)
             job_id = f"dispatch:{row['attempt_id']}"
             if job_id not in job_ids:
                 job_ids.append(job_id)
