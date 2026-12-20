@@ -216,7 +216,7 @@ class OperatorReadModel:
 
     def _row(self, kind: str, project_id: str, row: sqlite3.Row) -> OperatorRow:
         values: dict[str, Any] = {}
-        for key in row:
+        for key in row.keys():  # noqa: SIM118
             value = row[key]
             if key.endswith("_json"):
                 values[key[:-5]] = _json(value)
