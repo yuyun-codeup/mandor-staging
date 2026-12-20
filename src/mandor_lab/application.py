@@ -112,7 +112,7 @@ class ApplicationBoundary:
             }
         try:
             alive = self.liveness_probe()
-        except Exception as error
+        except Exception as error:
             raise DomainError(
                 ErrorCode.INVALID_REQUEST,
                 "Liveness evidence is malformed",
@@ -134,7 +134,7 @@ class ApplicationBoundary:
                 if callable(evidence_source)
                 else evidence_source.get(project_id)
             )
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             raise DomainError(
                 ErrorCode.INVALID_REQUEST,
                 "Readiness evidence is malformed",
