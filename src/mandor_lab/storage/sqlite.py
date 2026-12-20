@@ -63,7 +63,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TABLE IF NOT EXISTS runs (
             run_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+            task_id TEXT NOT NULL,
             workflow_id TEXT NOT NULL,
             workflow_version TEXT NOT NULL,
             engine_id TEXT NOT NULL,
@@ -72,25 +72,29 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             state TEXT NOT NULL,
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
             created_at TEXT NOT NULL,
-            UNIQUE (project_id, run_id)
+            UNIQUE (project_id, run_id),
+            FOREIGN KEY (project_id, task_id)
+                REFERENCES tasks(project_id, task_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS steps (
             step_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL,
             kind TEXT NOT NULL,
             role TEXT NOT NULL,
             state TEXT NOT NULL,
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
-            UNIQUE (project_id, step_id)
+            UNIQUE (project_id, step_id),
+            FOREIGN KEY (project_id, run_id)
+                REFERENCES runs(project_id, run_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS attempts (
             attempt_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
-            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL,
+            step_id TEXT NOT NULL,
             runner_id TEXT NOT NULL,
             actor_id TEXT NOT NULL,
             idempotency_key TEXT NOT NULL,
@@ -100,7 +104,11 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             external_handle TEXT,
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
             UNIQUE (project_id, attempt_id),
-            UNIQUE (project_id, idempotency_key)
+            UNIQUE (project_id, idempotency_key),
+            FOREIGN KEY (project_id, run_id)
+                REFERENCES runs(project_id, run_id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id, step_id)
+                REFERENCES steps(project_id, step_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS leases (
@@ -120,15 +128,19 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TABLE IF NOT EXISTS gates (
             gate_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
-            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL,
+            step_id TEXT NOT NULL,
             kind TEXT NOT NULL,
             required_role TEXT NOT NULL,
             state TEXT NOT NULL,
             reviewer_actor_id TEXT,
             required_artifacts_json TEXT NOT NULL DEFAULT '[]',
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
-            UNIQUE (project_id, gate_id)
+            UNIQUE (project_id, gate_id),
+            FOREIGN KEY (project_id, run_id)
+                REFERENCES runs(project_id, run_id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id, step_id)
+                REFERENCES steps(project_id, step_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS reviews (
@@ -140,7 +152,11 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             decision TEXT NOT NULL,
             payload_json TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
-            UNIQUE (project_id, review_id)
+            UNIQUE (project_id, review_id),
+            FOREIGN KEY (project_id, run_id)
+                REFERENCES runs(project_id, run_id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id, step_id)
+                REFERENCES steps(project_id, step_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS artifacts (
@@ -159,7 +175,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TABLE IF NOT EXISTS publish_operations (
             publish_operation_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+            task_id TEXT NOT NULL,
             reviewed_head TEXT NOT NULL,
             target_repository_role TEXT NOT NULL,
             target_ref TEXT NOT NULL,
@@ -168,7 +184,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             state TEXT NOT NULL,
             observed_target_head TEXT,
             version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
-            UNIQUE (project_id, publish_operation_id)
+            UNIQUE (project_id, publish_operation_id),
+            FOREIGN KEY (project_id, task_id)
+                REFERENCES tasks(project_id, task_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS idempotency_records (
@@ -229,11 +247,13 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TABLE IF NOT EXISTS dead_letters (
             dead_letter_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            job_id TEXT REFERENCES jobs(job_id) ON DELETE SET NULL,
+            job_id TEXT,
             reason TEXT NOT NULL,
             payload_json TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
-            UNIQUE (project_id, dead_letter_id)
+            UNIQUE (project_id, dead_letter_id),
+            FOREIGN KEY (project_id, job_id)
+                REFERENCES jobs(project_id, job_id) ON DELETE SET NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_tasks_project_state
