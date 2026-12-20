@@ -181,3 +181,92 @@ def test_liveness_missing_source_does_not_claim_readiness() -> None:
         assert liveness["data"]["reason_code"] == "liveness_source_unavailable"
     finally:
         store.close()
+
+def test_invalid_readiness_project_id_is_safe_and_preserves_correlation() -> None:
+    cases = (
+        {},
+        {"project_id": ""},
+        {"project_id": " "},
+        {"project_id": 7},
+    )
+    store, transport = _transport()
+    try:
+        for index, payload in enumerate(cases):
+            correlation_id = f"corr-invalid-project-{index}"
+            response = transport.handle(
+                {
+                    "kind": "query",
+                    "name": "readiness",
+                    "correlation_id": correlation_id,
+                    "payload": payload,
+                }
+            )
+            assert response["ok"] is False
+            assert response["correlation_id"] == correlation_id
+            assert response["error"]["code"] == "invalid_request"
+            assert "publish_authorized" not in response
+            assert "secret" not in str(response)
+    finally:
+        store.close()
+
+
+def test_liveness_probe_failures_are_safe_and_redacted() -> None:
+    def raising_probe() -> bool:
+        raise RuntimeError("opaque probe secret")
+
+    probes = (lambda: "true", raising_probe)
+    store, _ = _transport()
+    store.close()
+    for index, probe in enumerate(probes):
+        store, transport = _transport(liveness_probe=probe)
+        try:
+            correlation_id = f"corr-invalid-live-{index}"
+            response = transport.handle(
+                {
+                    "kind": "query",
+                    "name": "liveness",
+                    "correlation_id": correlation_id,
+                    "payload": {},
+                }
+            )
+            assert response["ok"] is False
+            assert response["correlation_id"] == correlation_id
+            assert response["error"]["code"] == "invalid_request"
+            assert "opaque probe secret" not in str(response)
+        finally:
+            store.close()
+
+
+def test_invalid_readiness_request_does_not_mutate_health_or_authorize_publish() -> None:
+    store, transport = _transport()
+    try:
+        before = transport.handle(
+            {
+                "kind": "query",
+                "name": "health",
+                "correlation_id": "corr-health-before",
+                "payload": {},
+            }
+        )
+        invalid = transport.handle(
+            {
+                "kind": "query",
+                "name": "readiness",
+                "correlation_id": "corr-invalid-mutation",
+                "payload": {},
+            }
+        )
+        after = transport.handle(
+            {
+                "kind": "query",
+                "name": "health",
+                "correlation_id": "corr-health-after",
+                "payload": {},
+            }
+        )
+        assert invalid["ok"] is False
+        assert invalid["error"]["code"] == "invalid_request"
+        assert "publish_authorized" not in invalid
+        assert before["data"] == after["data"]
+    finally:
+        store.close()
