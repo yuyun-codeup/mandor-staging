@@ -52,7 +52,13 @@ TRANSITIONS: Mapping[type[StrEnum], Mapping[StrEnum, frozenset[StrEnum]]] = {
     AttemptState: {
         AttemptState.PENDING: frozenset({AttemptState.DISPATCHING, AttemptState.CANCELLED}),
         AttemptState.DISPATCHING: frozenset(
-            {AttemptState.DISPATCHED, AttemptState.UNKNOWN, AttemptState.CANCELLED}
+            {
+                AttemptState.PENDING,
+                AttemptState.DISPATCHED,
+                AttemptState.UNKNOWN,
+                AttemptState.FAILED,
+                AttemptState.CANCELLED,
+            }
         ),
         AttemptState.DISPATCHED: frozenset(
             {AttemptState.RUNNING, AttemptState.UNKNOWN, AttemptState.CANCELLED}
