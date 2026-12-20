@@ -1,0 +1,707 @@
+"""SQLite-backed persistence with explicit concurrency and idempotency semantics."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterator, Mapping
+
+from mandor_lab.domain.errors import DomainError, ErrorCode
+
+UTC = timezone.utc
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class IdempotencyResult:
+    """Result returned by an idempotent command, including replay information."""
+
+    result: Any
+    replayed: bool
+
+
+@dataclass(frozen=True)
+class Lease:
+    """A lease owner and its monotonically increasing fencing token."""
+
+    lease_id: str
+    project_id: str
+    resource_type: str
+    resource_id: str
+    owner_id: str
+    fencing_token: int
+    expires_at: str
+
+
+MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        1,
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+            project_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS tasks (
+            task_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            state TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, task_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS runs (
+            run_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+            workflow_id TEXT NOT NULL,
+            workflow_version TEXT NOT NULL,
+            engine_id TEXT NOT NULL,
+            engine_version TEXT NOT NULL,
+            config_revision_id TEXT NOT NULL,
+            state TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, run_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS steps (
+            step_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            role TEXT NOT NULL,
+            state TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            UNIQUE (project_id, step_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS attempts (
+            attempt_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            runner_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL,
+            state TEXT NOT NULL,
+            lease_id TEXT,
+            fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+            external_handle TEXT,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            UNIQUE (project_id, attempt_id),
+            UNIQUE (project_id, idempotency_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS leases (
+            lease_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            resource_type TEXT NOT NULL,
+            resource_id TEXT NOT NULL,
+            owner_id TEXT NOT NULL,
+            fencing_token INTEGER NOT NULL CHECK (fencing_token > 0),
+            expires_at TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, resource_type, resource_id),
+            UNIQUE (project_id, resource_type, resource_id, fencing_token)
+        );
+
+        CREATE TABLE IF NOT EXISTS gates (
+            gate_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            required_role TEXT NOT NULL,
+            state TEXT NOT NULL,
+            reviewer_actor_id TEXT,
+            required_artifacts_json TEXT NOT NULL DEFAULT '[]',
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            UNIQUE (project_id, gate_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS reviews (
+            review_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            reviewer_actor_id TEXT NOT NULL,
+            decision TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, review_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS artifacts (
+            artifact_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            digest TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+            media_type TEXT NOT NULL,
+            backend TEXT NOT NULL,
+            uri TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, digest),
+            UNIQUE (project_id, artifact_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS publish_operations (
+            publish_operation_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+            reviewed_head TEXT NOT NULL,
+            target_repository_role TEXT NOT NULL,
+            target_ref TEXT NOT NULL,
+            strategy TEXT NOT NULL,
+            policy_revision TEXT NOT NULL,
+            state TEXT NOT NULL,
+            observed_target_head TEXT,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            UNIQUE (project_id, publish_operation_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS idempotency_records (
+            idempotency_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            command_name TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL,
+            payload_hash TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT,
+            UNIQUE (project_id, command_name, idempotency_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS outbox_events (
+            event_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            event_type TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            available_at TEXT NOT NULL,
+            published_at TEXT,
+            attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+            UNIQUE (project_id, event_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS outbox_deliveries (
+            delivery_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL REFERENCES outbox_events(event_id) ON DELETE CASCADE,
+            consumer_id TEXT NOT NULL,
+            delivered_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 1 CHECK (attempts > 0),
+            UNIQUE (event_id, consumer_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_records (
+            audit_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            action TEXT NOT NULL,
+            actor_id TEXT NOT NULL,
+            occurred_at TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            UNIQUE (project_id, audit_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS jobs (
+            job_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            scheduled_at TEXT NOT NULL,
+            lease_id TEXT,
+            version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+            UNIQUE (project_id, job_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS dead_letters (
+            dead_letter_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            job_id TEXT REFERENCES jobs(job_id) ON DELETE SET NULL,
+            reason TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, dead_letter_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_tasks_project_state
+            ON tasks(project_id, state);
+        CREATE INDEX IF NOT EXISTS idx_runs_project_state
+            ON runs(project_id, state);
+        CREATE INDEX IF NOT EXISTS idx_attempts_project_state
+            ON attempts(project_id, state);
+        CREATE INDEX IF NOT EXISTS idx_leases_expiry
+            ON leases(project_id, expires_at);
+        CREATE INDEX IF NOT EXISTS idx_outbox_available
+            ON outbox_events(project_id, published_at, available_at);
+        CREATE INDEX IF NOT EXISTS idx_jobs_schedule
+            ON jobs(project_id, state, scheduled_at);
+        """,
+    ),
+)
+
+_TABLE_PRIMARY_KEYS: dict[str, str] = {
+    "projects": "project_id",
+    "tasks": "task_id",
+    "runs": "run_id",
+    "steps": "step_id",
+    "attempts": "attempt_id",
+    "leases": "lease_id",
+    "gates": "gate_id",
+    "reviews": "review_id",
+    "artifacts": "artifact_id",
+    "publish_operations": "publish_operation_id",
+    "outbox_events": "event_id",
+    "audit_records": "audit_id",
+    "jobs": "job_id",
+    "dead_letters": "dead_letter_id",
+}
+_FENCED_TABLES = {"attempts", "jobs"}
+_ALLOWED_UPDATE_COLUMNS: dict[str, set[str]] = {
+    table: {
+        "name", "title", "state", "workflow_id", "workflow_version", "engine_id",
+        "engine_version", "config_revision_id", "kind", "role", "runner_id", "actor_id",
+        "lease_id", "fencing_token", "external_handle", "required_role", "reviewer_actor_id",
+        "required_artifacts_json", "reviewed_head", "target_repository_role", "target_ref",
+        "strategy", "policy_revision", "observed_target_head", "scheduled_at",
+    }
+    for table in _TABLE_PRIMARY_KEYS
+}
+_ALLOWED_UPDATE_COLUMNS["projects"].add("name")
+_ALLOWED_UPDATE_COLUMNS["tasks"].add("title")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _timestamp(value: datetime | None = None) -> str:
+    current = value or _utc_now()
+    return current.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _payload_hash(payload: Any) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+class SQLiteStore:
+    """A small, explicit SQLite unit-of-work used by command handlers."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    @classmethod
+    def open(cls, path: str | Path = ":memory:") -> SQLiteStore:
+        """Open a database and apply all repeatable migrations."""
+
+        connection = sqlite3.connect(
+            str(path),
+            timeout=5.0,
+            isolation_level=None,
+            check_same_thread=False,
+        )
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = NORMAL")
+        connection.execute("PRAGMA busy_timeout = 5000")
+        store = cls(connection)
+        store.migrate()
+        return store
+
+    def close(self) -> None:
+        self._connection.close()
+
+    def __enter__(self) -> SQLiteStore:
+        return self
+
+    def __exit__(self, _type: Any, _value: Any, _traceback: Any) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+        """Run a unit of work atomically and roll back every exception."""
+
+        if self._connection.in_transaction:
+            raise RuntimeError("Nested transactions are not supported")
+        self._connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+        try:
+            yield self._connection
+        except BaseException:
+            self._connection.rollback()
+            raise
+        else:
+            self._connection.commit()
+
+    def migrate(self) -> None:
+        """Apply migrations exactly once, safely on a fresh or existing database."""
+
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )
+                """
+            )
+            applied = {
+                row["version"]
+                for row in connection.execute("SELECT version FROM schema_migrations")
+            }
+            for version, statement in MIGRATIONS:
+                if version in applied:
+                    continue
+                connection.executescript(statement)
+                connection.execute(
+                    "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                    (version, _timestamp()),
+                )
+
+    def create_project(self, project_id: str, name: str) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                "INSERT INTO projects(project_id, name, created_at) VALUES (?, ?, ?)",
+                (project_id, name, _timestamp()),
+            )
+
+    def create_task(
+        self,
+        task_id: str,
+        project_id: str,
+        title: str,
+        *,
+        state: str = "ready",
+    ) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO tasks(task_id, project_id, title, state, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (task_id, project_id, title, state, _timestamp()),
+            )
+
+    def create_attempt(
+        self,
+        attempt_id: str,
+        project_id: str,
+        run_id: str,
+        step_id: str,
+        *,
+        runner_id: str = "runner",
+        actor_id: str = "actor",
+        idempotency_key: str | None = None,
+        state: str = "pending",
+    ) -> None:
+        with self.transaction(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO attempts(
+                    attempt_id, project_id, run_id, step_id, runner_id, actor_id,
+                    idempotency_key, state
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    attempt_id,
+                    project_id,
+                    run_id,
+                    step_id,
+                    runner_id,
+                    actor_id,
+                    idempotency_key or attempt_id,
+                    state,
+                ),
+            )
+
+    def fetch_one(self, table: str, row_id: str) -> sqlite3.Row | None:
+        """Fetch a row by its canonical primary key."""
+
+        key = _TABLE_PRIMARY_KEYS.get(table)
+        if key is None:
+            raise ValueError(f"Unsupported table: {table}")
+        return self._connection.execute(
+            f"SELECT * FROM {table} WHERE {key} = ?", (row_id,)
+        ).fetchone()
+
+    def compare_and_set(
+        self,
+        table: str,
+        row_id: str,
+        expected_version: int,
+        updates: Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+    ) -> int:
+        """Apply an optimistic update and raise conflict for a stale version."""
+
+        return self._compare_and_set(
+            table,
+            row_id,
+            expected_version,
+            updates,
+            project_id=project_id,
+            fencing_token=None,
+            error_code=ErrorCode.CONFLICT,
+        )
+
+    def fenced_compare_and_set(
+        self,
+        table: str,
+        row_id: str,
+        expected_version: int,
+        fencing_token: int,
+        updates: Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+    ) -> int:
+        """Apply an update only when both version and fencing token are current."""
+
+        if table not in _FENCED_TABLES:
+            raise ValueError(f"Table does not support fencing: {table}")
+        return self._compare_and_set(
+            table,
+            row_id,
+            expected_version,
+            updates,
+            project_id=project_id,
+            fencing_token=fencing_token,
+            error_code=ErrorCode.LEASE_LOST,
+        )
+
+    def _compare_and_set(
+        self,
+        table: str,
+        row_id: str,
+        expected_version: int,
+        updates: Mapping[str, Any],
+        *,
+        project_id: str | None,
+        fencing_token: int | None,
+        error_code: ErrorCode,
+    ) -> int:
+        key = _TABLE_PRIMARY_KEYS.get(table)
+        allowed = _ALLOWED_UPDATE_COLUMNS.get(table)
+        if key is None or allowed is None:
+            raise ValueError(f"Unsupported table: {table}")
+        if not updates:
+            raise ValueError("At least one update is required")
+        invalid = set(updates) - allowed
+        if invalid:
+            raise ValueError(f"Unsupported update columns: {sorted(invalid)}")
+        if "version" in updates:
+            raise ValueError("Version is managed by compare_and_set")
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        parameters: list[Any] = list(updates.values())
+        parameters.extend([row_id, expected_version])
+        predicates = [f"{key} = ?", "version = ?"]
+        if project_id is not None:
+            predicates.append("project_id = ?")
+            parameters.append(project_id)
+        if fencing_token is not None:
+            predicates.append("fencing_token = ?")
+            parameters.append(fencing_token)
+        sql = (
+            f"UPDATE {table} SET {assignments}, version = version + 1 "
+            f"WHERE {' AND '.join(predicates)}"
+        )
+        with self.transaction(immediate=True) as connection:
+            cursor = connection.execute(sql, parameters)
+            if cursor.rowcount != 1:
+                raise DomainError(
+                    error_code,
+                    "The row version or fencing token is stale",
+                    retryable=error_code is ErrorCode.CONFLICT,
+                    details={
+                        "table": table,
+                        "row_id": row_id,
+                        "expected_version": expected_version,
+                        "fencing_token": fencing_token,
+                    },
+                )
+            row = connection.execute(
+                f"SELECT version FROM {table} WHERE {key} = ?", (row_id,)
+            ).fetchone()
+            if row is None:
+                raise DomainError(ErrorCode.NOT_FOUND, "Updated row disappeared")
+            return int(row["version"])
+
+    def execute_idempotent(
+        self,
+        project_id: str,
+        command_name: str,
+        idempotency_key: str,
+        payload: Any,
+        operation: Callable[[sqlite3.Connection], Any],
+        *,
+        expires_at: datetime | None = None,
+    ) -> IdempotencyResult:
+        """Execute a command once and replay its original JSON result thereafter."""
+
+        payload_hash = _payload_hash(payload)
+        with self.transaction(immediate=True) as connection:
+            existing = connection.execute(
+                """
+                SELECT payload_hash, result_json
+                FROM idempotency_records
+                WHERE project_id = ? AND command_name = ? AND idempotency_key = ?
+                """,
+                (project_id, command_name, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                if existing["payload_hash"] != payload_hash:
+                    raise DomainError(
+                        ErrorCode.CONFLICT,
+                        "Idempotency key was already used with a different payload",
+                        details={
+                            "project_id": project_id,
+                            "command_name": command_name,
+                            "idempotency_key": idempotency_key,
+                        },
+                    )
+                return IdempotencyResult(json.loads(existing["result_json"]), replayed=True)
+
+            result = operation(connection)
+            result_json = json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+            connection.execute(
+                """
+                INSERT INTO idempotency_records(
+                    project_id, command_name, idempotency_key, payload_hash,
+                    result_json, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    project_id,
+                    command_name,
+                    idempotency_key,
+                    payload_hash,
+                    result_json,
+                    _timestamp(),
+                    _timestamp(expires_at) if expires_at else None,
+                ),
+            )
+            return IdempotencyResult(result, replayed=False)
+
+    def acquire_lease(
+        self,
+        project_id: str,
+        resource_type: str,
+        resource_id: str,
+        owner_id: str,
+        *,
+        ttl: timedelta = timedelta(minutes=5),
+        lease_id: str | None = None,
+        now: datetime | None = None,
+    ) -> Lease:
+        """Create, renew, or take over a lease while incrementing its fencing token."""
+
+        if ttl.total_seconds() <= 0:
+            raise ValueError("Lease TTL must be positive")
+        current = now or _utc_now()
+        now_text = _timestamp(current)
+        expires_text = _timestamp(current + ttl)
+        with self.transaction(immediate=True) as connection:
+            row = connection.execute(
+                """
+                SELECT lease_id, owner_id, fencing_token, expires_at, version
+                FROM leases
+                WHERE project_id = ? AND resource_type = ? AND resource_id = ?
+                """,
+                (project_id, resource_type, resource_id),
+            ).fetchone()
+            if row is None:
+                token = 1
+                actual_lease_id = lease_id or f"lease_{project_id}_{resource_type}_{resource_id}"
+                connection.execute(
+                    """
+                    INSERT INTO leases(
+                        lease_id, project_id, resource_type, resource_id, owner_id,
+                        fencing_token, expires_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        actual_lease_id,
+                        project_id,
+                        resource_type,
+                        resource_id,
+                        owner_id,
+                        token,
+                        expires_text,
+                        now_text,
+                    ),
+                )
+            else:
+                token = int(row["fencing_token"])
+                actual_lease_id = str(row["lease_id"])
+                if row["expires_at"] > now_text and row["owner_id"] != owner_id:
+                    raise DomainError(
+                        ErrorCode.CONFLICT,
+                        "Resource lease is held by another owner",
+                        retryable=True,
+                        details={"resource_type": resource_type, "resource_id": resource_id},
+                    )
+                if row["expires_at"] <= now_text and row["owner_id"] != owner_id:
+                    token += 1
+                connection.execute(
+                    """
+                    UPDATE leases
+                    SET owner_id = ?, fencing_token = ?, expires_at = ?, version = version + 1
+                    WHERE lease_id = ? AND version = ?
+                    """,
+                    (owner_id, token, expires_text, actual_lease_id, int(row["version"])),
+                )
+            return Lease(
+                actual_lease_id,
+                project_id,
+                resource_type,
+                resource_id,
+                owner_id,
+                token,
+                expires_text,
+            )
+
+    def assert_lease(
+        self,
+        project_id: str,
+        resource_type: str,
+        resource_id: str,
+        lease_id: str,
+        owner_id: str,
+        fencing_token: int,
+        *,
+        now: datetime | None = None,
+    ) -> None:
+        """Reject missing, expired, or superseded lease credentials."""
+
+        row = self._connection.execute(
+            """
+            SELECT owner_id, fencing_token, expires_at
+            FROM leases
+            WHERE project_id = ? AND resource_type = ? AND resource_id = ? AND lease_id = ?
+            """,
+            (project_id, resource_type, resource_id, lease_id),
+        ).fetchone()
+        if (
+            row is None
+            or row["owner_id"] != owner_id
+            or int(row["fencing_token"]) != fencing_token
+            or row["expires_at"] <= _timestamp(now)
+        ):
+            raise DomainError(
+                ErrorCode.LEASE_LOST,
+                "Lease is missing, expired, or fenced by a newer owner",
+                retryable=True,
+                details={"resource_type": resource_type, "resource_id": resource_id},
+            )
