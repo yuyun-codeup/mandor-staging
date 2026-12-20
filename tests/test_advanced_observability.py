@@ -122,7 +122,7 @@ def test_projection_normalizes_unserializable_values_and_recovers_dead_letter() 
     assert recovered.status == "recovered"
     rows = consumer.rows("project-1")
     assert rows["task-1"]["state"] == "recovered"
-    assert rows["task-1"]["untrusted"] == "<Unserializable>"
+    assert rows["task-1"]["untrusted"] == "<opaque>"
     assert consumer.checkpoint("project-1").dead_letter_count == 0
 
 
