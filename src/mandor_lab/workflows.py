@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from threading import RLock
 from typing import Any
 
+from mandor_lab.observability.redaction import redact
+
 _WORKFLOW_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 
 
@@ -35,7 +37,7 @@ class WorkflowDefinition:
             "workflow_id": self.workflow_id,
             "version": self.version,
             "steps": list(self.steps),
-            "metadata": dict(self.metadata or {}),
+            "metadata": redact(dict(self.metadata or {})),
         }
 
 
