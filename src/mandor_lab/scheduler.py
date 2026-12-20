@@ -162,6 +162,8 @@ class Scheduler:
         attempt_id: str | None = None,
         scheduled_at: datetime | None = None,
         now: datetime | None = None,
+        run_version: int | None = None,
+        step_version: int | None = None,
     ) -> ScheduledAttempt:
         """Create an attempt, lease, dispatch job, and outbox intent atomically."""
 
@@ -174,15 +176,19 @@ class Scheduler:
         scheduled_text = _timestamp(scheduled_at or current)
         with self.store.transaction(immediate=True) as connection:
             run = connection.execute(
-                "SELECT project_id, state FROM runs WHERE run_id = ?", (run_id,)
+                "SELECT project_id, state, version FROM runs WHERE run_id = ?", (run_id,)
             ).fetchone()
             step = connection.execute(
-                "SELECT project_id, run_id, state FROM steps WHERE step_id = ?", (step_id,)
+                "SELECT project_id, run_id, state, version FROM steps WHERE step_id = ?", (step_id,)
             ).fetchone()
             if run is None or step is None or run["project_id"] != project_id or step["project_id"] != project_id:
                 raise DomainError(ErrorCode.NOT_FOUND, "Run or step does not belong to project")
             if step["run_id"] != run_id:
                 raise DomainError(ErrorCode.CONFLICT, "Step does not belong to run")
+            if run_version is not None and int(run["version"]) != run_version:
+                raise DomainError(ErrorCode.CONFLICT, "Run version is stale", retryable=True)
+            if step_version is not None and int(step["version"]) != step_version:
+                raise DomainError(ErrorCode.CONFLICT, "Step version is stale", retryable=True)
             if run["state"] in {"succeeded", "failed", "cancelled"} or step["state"] in {
                 "succeeded",
                 "failed",
@@ -198,7 +204,12 @@ class Scheduler:
                 (project_id, idempotency_key),
             ).fetchone()
             if existing is not None:
-                if existing["run_id"] != run_id or existing["step_id"] != step_id:
+                if (
+                    existing["run_id"] != run_id
+                    or existing["step_id"] != step_id
+                    or existing["runner_id"] != runner_id
+                    or existing["actor_id"] != actor_id
+                ):
                     raise DomainError(ErrorCode.CONFLICT, "Idempotency key targets another attempt")
                 lease = self._lease_from_row(connection, project_id, lease_id, attempt_id)
                 if lease is None:
@@ -471,6 +482,28 @@ class Scheduler:
             job_id = f"dispatch:{row['attempt_id']}"
             if job_id not in job_ids:
                 job_ids.append(job_id)
+        ambiguous = self.store._connection.execute(
+            """
+            SELECT attempt_id FROM attempts
+            WHERE project_id = ? AND state IN ('unknown', 'reconciling')
+            """,
+            (project_id,),
+        ).fetchall()
+        for row in ambiguous:
+            job_id = f"dispatch:{row['attempt_id']}"
+            if job_id not in job_ids:
+                job_ids.append(job_id)
+        undelivered = self.store._connection.execute(
+            """
+            SELECT event_id FROM outbox_events
+            WHERE project_id = ? AND published_at IS NULL AND available_at <= ?
+            """,
+            (project_id, now_text),
+        ).fetchall()
+        job_ids.extend(
+            event_id for event_id in (f"outbox:{row['event_id']}" for row in undelivered)
+            if event_id not in job_ids
+        )
         expired = self.store._connection.execute(
             """
             SELECT DISTINCT a.attempt_id
