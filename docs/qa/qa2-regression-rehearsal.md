@@ -33,9 +33,11 @@ ruff check .
 
 Run CI pada main yang menjadi dasar dokumen ini:
 
-- commit 75977b199a9ff96ece854f4241ced49a887b27b7;
-- push run #210 berstatus **success** (79 tests + Ruff, sebagaimana dicatat pada
-  issue #12);
+- commit [38da376e98af07518efb8025e51a805369a7a4b4](https://github.com/yuyun-codeup/mandor-staging/commit/38da376e98af07518efb8025e51a805369a7a4b4);
+- post-merge push [run #238](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50641920679) berstatus **success** (104 tests + Ruff);
+- [PR #65](https://github.com/yuyun-codeup/mandor-staging/pull/65) menambahkan
+  preflight liveness/readiness matrix dan CI pull request juga berstatus
+  **success** (104 tests + Ruff);
 - run tersebut hanya membuktikan local/fake regression, bukan staging atau
   production.
 
@@ -56,6 +58,7 @@ false dan buka defect/maintenance issue.
 | Artifact missing/corrupt | Hapus/ubah blob sebelum review/publish gate | artifact_missing/invalid; publish blocked dan recovery/audit terlihat | automated-local: QA-1 #7/#41 evidence | Stop bila gate menerima digest yang tidak cocok |
 | Reviewed/target head drift | Ubah target setelah review/approval sebelum publish | target_drift; approval lama tidak dipakai; perlu re-review | automated-local: QA-1 #7/#41 evidence | Stop publish; human approval baru wajib |
 | Secret/redaction/path boundary | Masukkan token-like text, private key, traversal/symlink fixture | Request ditolak atau diagnostic ter-redact; tidak ada secret durable | automated-local: tests/test_security_reliability.py | Stop route bila raw value masuk event/log/audit/artifact |
+| Liveness/readiness query preflight | Kirim readiness tanpa, kosong, whitespace, atau non-string project_id dengan evidence source fake yang merekam panggilan | invalid_request, correlation dipertahankan, evidence call count 0 untuk scope invalid; valid control call count 1; tidak ada mutation atau publish authorization | automated-local: tests/test_readiness_boundary.py, docs/readiness-query-contract.md, PR #65 | Stop bila malformed scope memanggil evidence/provider route atau menghasilkan publish_authorized |
 | Backup/restore isolated | Backup DB ke destination baru; restore ke copy terisolasi | Integrity/SHA/schema/counts diverifikasi; outbox/audit diperiksa sebelum keputusan | automated-local: test_backup_restore_and_integrity_evidence; staging drill pending | Jangan replace DB live otomatis; stop bila integrity mismatch |
 | Key rotation reference-only | Ganti revision/reference pada fixture, tanpa nilai key | Old/new reference dan health outcome diaudit; raw key tidak tampil | protocol-only; staging drill pending | Stop bila resolver/diagnostic memerlukan raw key |
 | SQLite contention/recovery | N=1,2,4,8,16 writer pada DB disposable; restart worker dan expire lease | Aggregate latency/lock/retry/recovery dicatat; tidak ada duplicate mutation | protocol-only; hasil staging pending di #12/#34 | Stop/ADR bila threshold provisional terlampaui atau UNKNOWN unresolved |
@@ -140,7 +143,7 @@ nilai yang benar untuk protocol-only dan staging-pending.
 - SR-006--SR-010: project isolation, capability, UNKNOWN/reconciliation,
   transactional outbox/dead-letter;
 - SR-011--SR-013: backup/restore, migration boundary, key rotation;
-- SR-014--SR-016: emergency brake, audit integrity, readiness/test isolation.
+- SR-014--SR-016: emergency brake, audit integrity, readiness/test isolation/preflight evidence lookup.
 
 Checklist lengkap ada di docs/security-readiness-checklist.md; runbook dasar
 ada di docs/security-reliability-evidence.md dan docs/production-readiness.md.
