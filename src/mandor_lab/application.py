@@ -255,8 +255,8 @@ class ApplicationBoundary:
             return self._read_liveness()
         if name == "readiness":
             project_id = _required(payload, "project_id")
-            if not isinstance(project_id, str):
-                raise ValueError("project_id must be a string")
+            if not isinstance(project_id, str) or not project_id.strip():
+                raise ValueError("project_id must be a non-empty string")
             return self._read_readiness(project_id)
         if name == "metrics":
             return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
