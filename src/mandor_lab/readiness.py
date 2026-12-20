@@ -42,8 +42,10 @@ class SecretReference:
     available: bool
 
     def __post_init__(self) -> None:
-        if not _OPAQUE_REF.fullmatch(self.name):
+        if not isinstance(self.name, str) or not _OPAQUE_REF.fullmatch(self.name):
             raise ValueError("secret reference must be a bounded opaque identifier")
+        if not isinstance(self.available, bool):
+            raise TypeError("secret reference availability must be boolean")
 
 
 @dataclass(frozen=True)
@@ -73,15 +75,34 @@ class ReadinessInput:
     emergency_brake_active: bool | None
 
     def __post_init__(self) -> None:
-        if not self.project_id.strip() or not _OPAQUE_REF.fullmatch(self.project_id):
+        if not isinstance(self.project_id, str) or not _OPAQUE_REF.fullmatch(self.project_id):
             raise ValueError("project_id must be a bounded opaque identifier")
-        if not self.required_capabilities:
-            raise ValueError("required_capabilities must be explicit and non-empty")
+        for value in (self.schema_version, self.expected_schema_version):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise TypeError("schema versions must be non-negative integers or None")
+        if not isinstance(self.required_capabilities, tuple) or not self.required_capabilities:
+            raise ValueError("required_capabilities must be an explicit non-empty tuple")
         if any(
             not isinstance(item, str) or not item.strip() or not _OPAQUE_REF.fullmatch(item)
             for item in self.required_capabilities
         ):
             raise ValueError("capability names must be bounded identifiers")
+        if not isinstance(self.capabilities, Mapping):
+            raise TypeError("capabilities must be a mapping")
+        if any(
+            not isinstance(key, str)
+            or not key.strip()
+            or not _OPAQUE_REF.fullmatch(key)
+            or not isinstance(value, bool)
+            for key, value in self.capabilities.items()
+        ):
+            raise TypeError("capability keys must be bounded and values must be boolean")
+        if not isinstance(self.secret_refs, tuple) or any(
+            not isinstance(reference, SecretReference) for reference in self.secret_refs
+        ):
+            raise TypeError("secret_refs must be a tuple of SecretReference values")
         for value in (
             self.queue_depth,
             self.queue_limit,
@@ -90,16 +111,29 @@ class ReadinessInput:
             self.recovery_count,
             self.recovery_limit,
         ):
-            if value is not None and value < 0:
-                raise ValueError("count and limit values must be non-negative")
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise TypeError("count and limit values must be non-negative integers")
         for value in (
             self.outbox_age_seconds,
             self.outbox_age_limit_seconds,
             self.backup_age_seconds,
             self.backup_max_age_seconds,
         ):
-            if value is not None and value < 0:
-                raise ValueError("age values must be non-negative")
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
+            ):
+                raise TypeError("age values must be non-negative numbers")
+        for value in (
+            self.integrity_ok,
+            self.config_valid,
+            self.backup_valid,
+            self.audit_available,
+            self.emergency_brake_active,
+        ):
+            if value is not None and not isinstance(value, bool):
+                raise TypeError("boolean readiness evidence must be boolean or None")
 
 
 @dataclass(frozen=True)
@@ -165,6 +199,11 @@ class ReadinessEvaluator:
     """Evaluate injected evidence without defaults that can make readiness true."""
 
     def evaluate(self, evidence: ReadinessInput, *, requested_project_id: str | None = None) -> ReadinessReport:
+        if requested_project_id is not None and (
+            not isinstance(requested_project_id, str)
+            or not _OPAQUE_REF.fullmatch(requested_project_id)
+        ):
+            raise ValueError("requested_project_id must be a bounded identifier")
         checks = [
             self._project_scope(evidence, requested_project_id),
             self._boolean_check(
@@ -319,8 +358,8 @@ class ReadinessEvaluator:
     @staticmethod
     def _threshold(
         name: str,
-        value: float | int | None,
-        limit: float | int | None,
+        value: float | None,
+        limit: float | None,
         reason: ReadinessReason,
         failed_message: str,
     ) -> CheckResult:

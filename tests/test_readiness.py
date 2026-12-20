@@ -143,3 +143,21 @@ def test_invalid_secret_reference_and_negative_metric_are_rejected() -> None:
         SecretReference("raw secret value", True)
     with pytest.raises(ValueError):
         replace(_evidence(), queue_depth=-1)
+
+
+def test_malformed_injected_evidence_is_rejected_before_evaluation() -> None:
+    evidence = _evidence()
+    with pytest.raises(TypeError):
+        replace(evidence, capabilities={"runner.launch": "false", "scm.read": True})
+    with pytest.raises(TypeError):
+        replace(evidence, secret_refs=("secret://raw",))
+    with pytest.raises(TypeError):
+        SecretReference("secret://mandor/github", "true")
+    with pytest.raises(TypeError):
+        replace(evidence, integrity_ok="true")
+    with pytest.raises(TypeError):
+        replace(evidence, queue_depth=True)
+    with pytest.raises(TypeError):
+        replace(evidence, schema_version=True)
+    with pytest.raises(ValueError):
+        ReadinessEvaluator().evaluate(evidence, requested_project_id="project with spaces")
