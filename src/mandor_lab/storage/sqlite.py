@@ -146,8 +146,8 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TABLE IF NOT EXISTS reviews (
             review_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
-            step_id TEXT NOT NULL REFERENCES steps(step_id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL,
+            step_id TEXT NOT NULL,
             reviewer_actor_id TEXT NOT NULL,
             decision TEXT NOT NULL,
             payload_json TEXT NOT NULL DEFAULT '{}',
