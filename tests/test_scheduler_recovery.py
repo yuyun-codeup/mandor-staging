@@ -72,6 +72,29 @@ def test_ambiguous_launch_reconciles_without_duplicate_launch() -> None:
         store.close()
 
 
+def test_crash_before_provider_call_returns_to_pending_for_safe_retry() -> None:
+    store, scheduler = make_scheduler()
+    try:
+        scheduler.schedule_attempt(
+            project_id="project",
+            run_id="run",
+            step_id="step",
+            runner_id="fake",
+            actor_id="actor",
+            idempotency_key="command-before-call",
+            attempt_id="attempt-before-call",
+        )
+        dispatcher = FakeDispatcher()
+        dispatcher.fail_before_accept = True
+        assert scheduler.dispatch_attempt("attempt-before-call", dispatcher) is AttemptState.PENDING
+        assert dispatcher.launches == {}
+        dispatcher.fail_before_accept = False
+        assert scheduler.dispatch_attempt("attempt-before-call", dispatcher) is AttemptState.DISPATCHED
+        assert len(dispatcher.launches) == 1
+    finally:
+        store.close()
+
+
 def test_duplicate_and_out_of_order_callbacks() -> None:
     store, scheduler = make_scheduler()
     try:
