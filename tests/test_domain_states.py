@@ -1,3 +1,5 @@
+"""Test canonical lifecycle transition tables."""
+
 import pytest
 
 from mandor_lab.domain.errors import DomainError, ErrorCode
