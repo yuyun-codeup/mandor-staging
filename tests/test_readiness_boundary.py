@@ -304,6 +304,7 @@ def test_invalid_readiness_scope_skips_evidence_lookup_and_valid_calls_once() ->
                 }
             )
             assert response["ok"] is False
+            assert response["correlation_id"] == f"corr-preflight-invalid-{index}"
             assert response["error"]["code"] == "invalid_request"
             assert "publish_authorized" not in response
         assert calls == []
@@ -317,6 +318,7 @@ def test_invalid_readiness_scope_skips_evidence_lookup_and_valid_calls_once() ->
             }
         )
         assert valid["ok"] is True
+        assert valid["correlation_id"] == "corr-preflight-valid"
         assert valid["data"]["publish_authorized"] is False
         assert calls == ["project-1"]
 
