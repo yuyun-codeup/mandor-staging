@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import sqlite3
 
 import pytest
 
@@ -164,3 +165,21 @@ def test_lease_takeover_increments_fencing_and_rejects_stale_writer(tmp_path) ->
             {"state": "running"},
             project_id="project_1",
         ) == 2
+
+
+def test_composite_foreign_keys_reject_cross_project_relationships(tmp_path) -> None:
+    with SQLiteStore.open(tmp_path / "mandor.db") as store:
+        store.create_project("project_1", "First")
+        store.create_project("project_2", "Second")
+        store.create_task("task_1", "project_1", "First task")
+
+        with pytest.raises(sqlite3.IntegrityError):
+            store.create_run("run_1", "project_2", "task_1")
+
+        store.create_run("run_1", "project_1", "task_1")
+        store.create_step("step_1", "project_1", "run_1")
+
+        with pytest.raises(sqlite3.IntegrityError):
+            store.create_step("step_2", "project_2", "run_1")
+        with pytest.raises(sqlite3.IntegrityError):
+            store.create_attempt("attempt_1", "project_2", "run_1", "step_1")
