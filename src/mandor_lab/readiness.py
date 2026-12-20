@@ -32,6 +32,7 @@ class ReadinessReason(StrEnum):
     AUDIT_UNAVAILABLE = "audit_unavailable"
     EMERGENCY_BRAKE_ACTIVE = "emergency_brake_active"
     METRIC_UNAVAILABLE = "metric_unavailable"
+    EVIDENCE_UNAVAILABLE = "evidence_unavailable"
 
 
 @dataclass(frozen=True)
