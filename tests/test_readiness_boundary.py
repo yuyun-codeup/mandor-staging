@@ -182,6 +182,7 @@ def test_liveness_missing_source_does_not_claim_readiness() -> None:
     finally:
         store.close()
 
+
 def test_invalid_readiness_project_id_is_safe_and_preserves_correlation() -> None:
     cases = (
         {},
