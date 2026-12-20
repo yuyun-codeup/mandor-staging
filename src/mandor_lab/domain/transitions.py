@@ -87,9 +87,7 @@ TRANSITIONS: Mapping[type[StrEnum], Mapping[StrEnum, frozenset[StrEnum]]] = {
         GateState.REJECTED: frozenset(),
     },
     PublishState: {
-        PublishState.QUEUED: frozenset({PublishState.RUNNING, PublishState.CANCELLED})
-        if hasattr(PublishState, "CANCELLED")
-        else frozenset({PublishState.RUNNING, PublishState.UNKNOWN}),
+        PublishState.QUEUED: frozenset({PublishState.RUNNING, PublishState.UNKNOWN}),
         PublishState.RUNNING: frozenset(
             {PublishState.SUCCEEDED, PublishState.FAILED, PublishState.UNKNOWN}
         ),
