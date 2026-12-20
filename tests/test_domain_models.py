@@ -1,3 +1,6 @@
+import pytest
+
+from mandor_lab.domain.ids import new_id
 from mandor_lab.domain.models import Attempt, Run, Task
 from mandor_lab.domain.states import AttemptState, RunState, TaskState
 
@@ -27,3 +30,9 @@ def test_models_default_to_safe_initial_states() -> None:
     assert run.state is RunState.PENDING
     assert attempt.state is AttemptState.PENDING
     assert attempt.fencing_token == 0
+
+
+def test_new_id_returns_opaque_prefixed_identifier() -> None:
+    identifier = new_id("task")
+    assert identifier.startswith("task_")
+    assert len(identifier) > len("task_")
