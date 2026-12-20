@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import sqlite3
+from collections.abc import Mapping
 from typing import Any
 
 from mandor_lab.config import ConfigRegistry
