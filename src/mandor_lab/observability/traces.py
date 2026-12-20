@@ -13,6 +13,11 @@ from typing import Any
 from mandor_lab.observability.redaction import redact
 
 _ID = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
+_OPERATIONS = {"projection", "command", "query", "scheduler", "outbox", "recovery", "health", "metrics", "other"}
+_STATUSES = {
+    "started", "accepted", "applied", "buffered", "replayed", "dead_lettered",
+    "recovered", "failed", "completed", "other",
+}
 
 
 def _timestamp() -> str:
@@ -20,9 +25,19 @@ def _timestamp() -> str:
 
 
 def _safe_id(value: str, name: str) -> str:
-    if not isinstance(value, str) or not _ID.fullmatch(value):
+    if (
+        not isinstance(value, str)
+        or not _ID.fullmatch(value)
+        or any(marker in value.casefold() for marker in ("token", "secret", "password", "credential"))
+    ):
         raise ValueError(f"{name} must be a bounded correlation-safe identifier")
     return value
+
+
+def _category(value: str, allowed: set[str], name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty category")
+    return value if value in allowed else "other"
 
 
 @dataclass(frozen=True)
@@ -73,8 +88,8 @@ class StructuredTraceLog:
             _safe_id(correlation_id, "correlation_id"),
             _safe_id(causation_id, "causation_id") if causation_id else None,
             _safe_id(event_id, "event_id") if event_id else None,
-            _safe_id(operation, "operation"),
-            _safe_id(status, "status"),
+            _category(operation, _OPERATIONS, "operation"),
+            _category(status, _STATUSES, "status"),
             _timestamp(),
             redact(dict(payload or {})),
         )
