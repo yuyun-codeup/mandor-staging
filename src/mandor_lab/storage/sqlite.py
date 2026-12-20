@@ -589,6 +589,7 @@ class SQLiteStore:
         updates: Mapping[str, Any],
         *,
         project_id: str | None = None,
+        now: datetime | None = None,
     ) -> int:
         """Apply an update only when both version and fencing token are current."""
 
@@ -602,6 +603,7 @@ class SQLiteStore:
             project_id=project_id,
             fencing_token=fencing_token,
             error_code=ErrorCode.LEASE_LOST,
+            lease_check_at=now,
         )
 
     def _compare_and_set(
@@ -614,6 +616,7 @@ class SQLiteStore:
         project_id: str | None,
         fencing_token: int | None,
         error_code: ErrorCode,
+        lease_check_at: datetime | None = None,
     ) -> int:
         key = _TABLE_PRIMARY_KEYS.get(table)
         allowed = _ALLOWED_UPDATE_COLUMNS.get(table)
@@ -666,7 +669,7 @@ class SQLiteStore:
                 if (
                     lease_row is None
                     or int(lease_row["fencing_token"]) != fencing_token
-                    or lease_row["expires_at"] <= _timestamp()
+                    or lease_row["expires_at"] <= _timestamp(lease_check_at)
                 ):
                     raise DomainError(
                         ErrorCode.LEASE_LOST,
