@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import sqlite3
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.storage import SQLiteStore
 
-UTC = timezone.utc
 
 
 def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
@@ -89,13 +88,12 @@ def test_idempotency_replays_result_and_rejects_payload_drift(tmp_path) -> None:
 
 def test_transaction_rolls_back_partial_mutation(tmp_path) -> None:
     with SQLiteStore.open(tmp_path / "mandor.db") as store:
-        with pytest.raises(RuntimeError):
-            with store.transaction(immediate=True) as connection:
-                connection.execute(
-                    "INSERT INTO projects(project_id, name, created_at) VALUES (?, ?, ?)",
-                    ("project_1", "Transient", "2026-01-01T00:00:00Z"),
-                )
-                raise RuntimeError("abort")
+        with pytest.raises(RuntimeError), store.transaction(immediate=True) as connection:
+            connection.execute(
+                "INSERT INTO projects(project_id, name, created_at) VALUES (?, ?, ?)",
+                ("project_1", "Transient", "2026-01-01T00:00:00Z"),
+            )
+            raise RuntimeError("abort")
 
         assert store.fetch_one("projects", "project_1") is None
 
