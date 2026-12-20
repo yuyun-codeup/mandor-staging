@@ -31,6 +31,16 @@ _ALLOWED_NAMES = {
 }
 _MAX_LABEL_LENGTH = 64
 _MAX_SAMPLES = 1000
+_ALLOWED_LABEL_KEYS = {
+    "operation",
+    "resource_type",
+    "backend",
+    "provider",
+    "error_class",
+    "quota",
+    "slo",
+}
+_SAFE_LABEL_VALUE = re.compile(r"^[A-Za-z0-9_.:/-]{1,32}$")
 
 
 def _timestamp() -> str:
@@ -41,10 +51,13 @@ def _label_key(labels: Mapping[str, Any] | None) -> tuple[tuple[str, str], ...]:
     safe: list[tuple[str, str]] = []
     for key, value in (labels or {}).items():
         key_text = str(key)
-        if any(marker in key_text.casefold() for marker in ("token", "secret", "password", "credential")):
+        if key_text not in _ALLOWED_LABEL_KEYS:
             continue
         value_text = str(redact(value))
-        safe.append((key_text[:_MAX_LABEL_LENGTH], value_text[:_MAX_LABEL_LENGTH]))
+        # Keep labels bounded and enum-like; never retain arbitrary payload text.
+        if not _SAFE_LABEL_VALUE.fullmatch(value_text):
+            value_text = "other"
+        safe.append((key_text[:_MAX_LABEL_LENGTH], value_text))
     return tuple(sorted(safe))
 
 
