@@ -146,11 +146,19 @@ def test_lease_takeover_increments_fencing_and_rejects_stale_writer(tmp_path) ->
             )
         assert error.value.code is ErrorCode.LEASE_LOST
 
+        assert store.compare_and_set(
+            "jobs",
+            "job_1",
+            1,
+            {"fencing_token": second.fencing_token},
+            project_id="project_1",
+        ) == 2
+
         with pytest.raises(DomainError) as error:
             store.fenced_compare_and_set(
                 "jobs",
                 "job_1",
-                1,
+                2,
                 first.fencing_token,
                 {"state": "running"},
                 project_id="project_1",
@@ -160,11 +168,11 @@ def test_lease_takeover_increments_fencing_and_rejects_stale_writer(tmp_path) ->
         assert store.fenced_compare_and_set(
             "jobs",
             "job_1",
-            1,
+            2,
             second.fencing_token,
             {"state": "running"},
             project_id="project_1",
-        ) == 2
+        ) == 3
 
 
 def test_composite_foreign_keys_reject_cross_project_relationships(tmp_path) -> None:
