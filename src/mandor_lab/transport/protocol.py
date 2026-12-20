@@ -35,7 +35,7 @@ class CommandRequest:
             raise ValueError("command name must be a non-empty string")
         payload = value.get("payload", {})
         if not isinstance(payload, Mapping):
-            raise ValueError("command payload must be an object")
+            raise TypeError("command payload must be an object")
         actor_id = value.get("actor_id", "system")
         if not isinstance(actor_id, str) or not actor_id.strip():
             raise ValueError("actor_id must be a non-empty string")
@@ -68,7 +68,7 @@ class QueryRequest:
             raise ValueError("query name must be a non-empty string")
         payload = value.get("payload", {})
         if not isinstance(payload, Mapping):
-            raise ValueError("query payload must be an object")
+            raise TypeError("query payload must be an object")
         return cls(name.strip(), dict(payload), _correlation_id(value.get("correlation_id")))
 
 
