@@ -8,6 +8,7 @@ from typing import Any
 
 from mandor_lab.config import ConfigRegistry
 from mandor_lab.domain.errors import DomainError, ErrorCode
+from mandor_lab.observability.dashboard import OperatorDashboardView
 from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.project_access import AccessDeniedError, LocalProjectQuotaView
 from mandor_lab.readiness import (
@@ -51,6 +52,7 @@ class ApplicationBoundary:
         | None = None,
         liveness_probe: Callable[[], bool] | None = None,
         project_quota_view: LocalProjectQuotaView | None = None,
+        operator_dashboard: OperatorDashboardView | None = None,
     ) -> None:
         self.store = store
         self.config_registry = config_registry or ConfigRegistry()
@@ -59,6 +61,7 @@ class ApplicationBoundary:
         self.readiness_evidence = readiness_evidence
         self.liveness_probe = liveness_probe
         self.project_quota_view = project_quota_view
+        self.operator_dashboard = operator_dashboard
         self.readiness_evaluator = ReadinessEvaluator()
 
     def handle(self, request: CommandRequest | QueryRequest) -> ResponseEnvelope:
@@ -275,6 +278,10 @@ class ApplicationBoundary:
             return {"project_id": project, "remaining": remaining}
         if name == "metrics":
             return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
+        if name == "operator_dashboard":
+            if self.operator_dashboard is None:
+                raise DomainError(ErrorCode.FORBIDDEN, "Operator dashboard unavailable")
+            return self.operator_dashboard.read(payload.get("project_id"))
         if name == "audit_page":
             return self.read_model.audit_page(
                 _required(payload, "project_id"),

@@ -1,58 +1,66 @@
-# Dashboard operator ReUI · local/fake (#72)
+# Mandor operator dashboard · ReUI (#27)
 
-Dashboard lokal ini merender **Badge** dan **Alert** dari registry bebas ReUI
-Keenthemes. Komponen yang dipakai, commit sumber, modifikasi import lokal dan
-lisensi MIT dicatat di [src/vendor/reui](./src/vendor/reui/README.md). Shell
-dan kontrol navigasi memakai HTML semantik. Titik masuk fitur #72 adalah build
-Vite di direktori ini; `ui/dashboard/index.html` tetap demo lama secara terpisah.
-
-## Menjalankan
-
-Dari direktori ini dengan Node 24:
+Gunakan halaman utama ini untuk membangun dan meninjau seluruh dashboard lokal.
+Dari root repo, gunakan Python 3.11+ dan Node 24:
 
 ```bash
+python -m pip install -e .
+python tools/dashboard_operator_fixture.py > ui/dashboard/reui-preview/src/operator-fixture.generated.json
+cd ui/dashboard/reui-preview
 npm ci --ignore-scripts
 npm run typecheck
 npm run build
 python -m http.server 8100 --bind 127.0.0.1 --directory dist
 ```
 
-Buka `http://127.0.0.1:8100`. Pengunduhan dependensi diperlukan untuk build,
-tetapi hasil build berjalan melalui loopback tanpa CDN, akun, registry runtime,
-provider, telemetri, atau kredensial. Jangan arahkan ke data staging.
+Buka `http://127.0.0.1:8100/`. Tidak ada CDN, koneksi provider, kredensial,
+telemetri, operasi tulis, endpoint live, atau permintaan data saat runtime.
+Pemasangan dependensi untuk build terpisah dari runtime dashboard.
 
-## Verifikasi
+## Cakupan dan kriteria penerimaan
 
-Job **ReUI component preview QA** menjalankan build dengan npm lockfile,
-typecheck, Chromium desktop (1366×900) dan narrow (390×844), delapan kondisi
-fixture, navigasi keyboard, filter, paginasi, dan penolakan request eksternal.
-Unduh artifact run yang lulus untuk PNG dan manifest SHA checkout. Bukti ini
-hanya hasil lokal/fixture, bukan persetujuan visual staging. Workflow browser
-preview statis yang ada tetap terpisah dan tidak diubah.
+| Bagian | Sumber baca dan perilaku | Bukti |
+| --- | --- | --- |
+| Overview | Proyek, jobs, runs, attempts dan dead letters SQLite; health dan p95/budget dari observasi sintetis dalam audit timeline. Meter memakai angka dari snapshot, bukan angka hardcode di UI. | Chromium memeriksa latency, antrian, UNKNOWN; pytest memeriksa hasil query. |
+| Task/run/attempt | Task dan state, step, attempt, lease/fence generation, catatan recovery, timeline dari event, korelasi/kausasi bila tersedia. UNKNOWN pada attempt tidak mengubah state run. | Keyboard memilih run; Chromium memeriksa stale lease, transisi, korelasi/kausasi dan recovery. |
+| Review/publish | Gate dan role yang dibutuhkan, keputusan review, status evidence yang diperlukan, reviewed head, target head tercatat, drift dari catatan recovery, emergency brake dari observasi sintetis. | Chromium memeriksa human gate, drift, restricted evidence, emergency brake, dan aksi nonaktif. |
+| Audit/outbox/dead letters | Audit berdasarkan project/role; kontrol filter aksi atau correlation ID, urutan waktu, paginasi 3 baris pada snapshot terbatas. Outbox memuat attempt count; dead-letter memakai alasan yang disanitasi. | Pytest menolak role override/scope lain; Chromium menguji keyboard, filter, sort, paginasi, dan worker yang tidak berhak melihat audit. |
+| Semua view | Ready, incident, stale, loading, empty, error, permission denied dan degraded/offline. Status jelas dibedakan dari data; denied/error/loading tidak menampilkan baris lama. | Chromium benar-benar merender keempat view pada 1366×900, 820×1180 dan 390×844; 96 PNG + manifest. |
+| ReUI, aksesibilitas dan isolasi | Badge dan Alert asli (lisensi MIT ada di build); tokens bersama, fokus terlihat, tabel semantik, struktur heading, label, status ARIA dan reduced motion. | Chromium menguji all primary flows, urutan keyboard, outline, kontras teks panel, tanpa overflow atau request data/pihak luar. |
 
-Panel **Attention** membaca event fixture, bukan memasang peringatan tetap.
-Pilih **Ready** untuk project berisi run dan task tanpa dead-letter. Pilih
-**Dead-letter** untuk satu event yang perlu ditinjau; dari pemilih state tekan
-Tab lalu Enter untuk membuka detail attempt. Mengganti state ke **Permission
-denied** menghapus snapshot beserta detail. Tidak ada aksi retry atau mutasi.
+Generator mengisi SQLite **in-memory** dari data sintetis, memindahkan koneksi
+ke `query_only`, dan melalui `LocalTransport` + `ApplicationBoundary` meminta
+proyeksi `operator_dashboard`. Project dan role dipasang oleh komposisi fixture
+bukan diambil dari klaim query browser. Proyeksi menolak scope tak berizin dan
+filter/paginasi browser dibatasi snapshot 64 maksimum per koleksi. Query
+`audit_page` asli dan fixture preview sebelumnya tetap dapat diuji di
+`/fixture-preview.html`.
 
-**Queue summary** menghitung task yang menunggu, aktif, dan ditahan dari snapshot
-sebelum filter diterapkan; task selesai tidak dihitung di antrean. Pada fixture
-Ready terdapat satu task menunggu dan satu aktif. Pada fixture Dead-letter,
-task yang sama ditahan untuk ditinjau. **Inspect run** dapat dipilih melalui
-keyboard untuk melihat attempt, status, waktu mulai UTC, dan task terkait.
-Buka judul task untuk melihat tahap antrean dan run yang ditautkan. Jika data
-tidak tersedia atau akses ditolak, ringkasan dan detail tidak dirender.
-Angka sintetis ini bukan metrik antrean staging.
+## Visual review
 
-**Outbox deliveries** menampilkan event, kanal, status, dan jumlah percobaan
-dari snapshot sintetis. Pilih **Delivery status** untuk memfilter daftar tanpa
-mengubah data. Fixture Ready hanya berisi baris delivered dan pending; fixture
-Dead-letter menambah satu baris notifikasi yang gagal setelah tiga percobaan.
-Tidak ada aksi retry atau data asli di panel ini. Mengganti fixture mereset
-filter; ketika akses ditolak seluruh panel tidak dirender.
+Workflow **ReUI component preview QA** menjalankan build dan merender entry point
+utama dengan Chromium, serta mengunggah PNG per view/viewport/state di folder
+`operator/`, bersama manifest SHA, browser, viewport, state dan deviasi.
+Instal Playwright 1.56.0 serta paket Chromium untuk menjalankan lokal:
+`python tools/check_operator_dashboard.py --output /tmp/mandor-operator`.
 
-## Kontrak fixture audit v1
+Screenshot berasal dari render fixture, bukan desain statis atau evidence
+staging. Integrasi provider, provisioning dan rollout menunggu #12. Tidak ada
+parity auth live: pilihan role hanya simulasi atas fixture yang sudah difilter.
+Artifact source, URI, digest, akses dan payload tidak diekspor; kebijakan artifact
+nyata belum terekspos di query ini. Approve, publish, replay, retry dan reconcile
+sengaja nonaktif. State health, SLO, drift dan brake dicatat di sumber sintetis,
+bukan polling live. Pengujian Chromium viewport bukan klaim pengujian
+perangkat fisik atau sertifikasi assistive technology. Tidak ada sign-off
+produksi yang diasumsikan.
+
+## Preview fixture #72 sebelumnya
+
+`/fixture-preview.html` tetap tersedia sebagai preview terisolasi dan bukti
+regresi #72. `ui/dashboard/index.html` juga tetap demo lama yang terpisah.
+
+### Kontrak fixture audit v1
+
 
 Snapshot dasar audit tercatat di `src/audit-fixture.v1.json`. Untuk
 membandingkan dengan model kanonik, jalankan `python tools/dashboard_audit_fixture.py`

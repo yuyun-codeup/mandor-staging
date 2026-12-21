@@ -54,7 +54,7 @@ def check_preview(browser, origin, output, name, width, height):
     page.on("pageerror", lambda error: issues.append(str(error)))
     page.on("response", lambda response: issues.append(str(response.status))
             if response.status >= 400 else None)
-    page.goto(origin + "/", wait_until="load")
+    page.goto(origin + "/fixture-preview.html", wait_until="load")
     picker = page.get_by_role("combobox", name="View state")
     page.keyboard.press("Tab")
     expect(picker).to_be_focused()
