@@ -67,12 +67,18 @@ def check_preview(browser, origin, output, name, width, height):
         expect(page.locator("#project-data")).to_have_attribute(
             "aria-busy", "true" if state == "loading" else "false"
         )
-        runs = page.locator("#project-data tbody tr")
+        runs = page.get_by_role("region", name="Recent runs").locator("tbody tr")
         project = page.locator("#project-data")
         attention = page.get_by_role("region", name="Attention")
         queue = page.get_by_role("region", name="Queue summary")
         run_detail = page.get_by_role("region", name="Run details")
+        outbox = page.get_by_role("region", name="Outbox deliveries")
         if visible:
+            expect(outbox.locator("tbody tr")).to_have_count(3 if state == "incident" else 2)
+            expect(outbox.get_by_text("evt_042", exact=False)).to_have_count(
+                1 if state == "incident" else 0
+            )
+            expect(outbox.locator("button, form")).to_have_count(0)
             expect(queue.locator("dd")).to_have_text(
                 ["0", "1", "1"] if state == "incident" else ["1", "1", "0"]
             )
@@ -124,18 +130,37 @@ def check_preview(browser, origin, output, name, width, height):
             expect(queue).to_have_count(0)
             expect(run_detail).to_have_count(0)
             expect(attention).to_have_count(0)
+            expect(outbox).to_have_count(0)
             expect(page.get_by_role("searchbox")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=output / f"{name}-{state}.png", full_page=True)
 
+    picker.select_option("ready")
+    outbox = page.get_by_role("region", name="Outbox deliveries")
+    delivery_filter = outbox.get_by_role("combobox", name="Delivery status")
+    delivery_filter.press("End")
+    expect(delivery_filter).to_have_value("dead_letter")
+    expect(outbox.get_by_role("status")).to_have_text("No deliveries match this status.")
+    expect(outbox.get_by_role("table")).to_have_count(0)
+
     picker.select_option("incident")
+    expect(delivery_filter).to_have_value("all")
+    delivery_filter.press("End")
+    expect(outbox.get_by_role("status")).to_have_text("1 of 3 deliveries")
+    delivery_cells = outbox.get_by_role("cell")
+    expect(delivery_cells).to_have_count(3)
+    expect(delivery_cells.nth(0)).to_contain_text("evt_042")
+    expect(delivery_cells.nth(0)).to_contain_text("Notification")
+    expect(delivery_cells.nth(1)).to_have_text("Dead-letter")
+    expect(delivery_cells.nth(2)).to_have_text("3")
     page.get_by_text("Attempt details for run_022", exact=True).click()
     page.get_by_role("combobox", name="Inspect run").select_option("run_022")
     picker.select_option("denied")
     expect(page.get_by_role("combobox", name="Inspect run")).to_have_count(0)
     expect(page.locator("#project-data")).to_be_empty()
     expect(page.get_by_text("att_019", exact=False)).to_have_count(0)
+    expect(page.get_by_text("evt_042", exact=False)).to_have_count(0)
 
     picker.select_option("ready")
     search = page.get_by_role("searchbox", name="Filter tasks")
@@ -194,6 +219,7 @@ def main():
             "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
             "event-driven attention", "denied suppression", "no mutation requests",
             "snapshot-derived queue counts", "keyboard run details", "task-to-run association",
+            "read-only outbox and keyboard status filter",
         ],
     }
     print(json.dumps(manifest))
