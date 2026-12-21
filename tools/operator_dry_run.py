@@ -5,11 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sqlite_benchmark_evidence import classify_file
+
 from mandor_lab.application import ApplicationBoundary
-from mandor_lab.config import ConfigRegistry
+from mandor_lab.config import ConfigRegistry, ConfigValidationError
+from mandor_lab.domain.errors import DomainError
 from mandor_lab.readiness import ReadinessInput, SecretReference
 from mandor_lab.release_evidence import evaluate as evaluate_release_fixture
 from mandor_lab.storage.backup import backup_database, restore_database, verify_database
@@ -18,9 +22,9 @@ from mandor_lab.storage.project_restore import (
     fixture_graph_source,
     restore_fixture_graph,
 )
+from mandor_lab.storage.project_restore_plan import RestorePlanError
 from mandor_lab.storage.sqlite import MIGRATIONS
 from mandor_lab.transport.local import LocalTransport
-from sqlite_benchmark_evidence import classify_file
 
 _ROOT = Path(__file__).resolve().parent.parent
 _LIMITS = {
@@ -70,7 +74,7 @@ def _backup_and_restore(source) -> tuple[dict, int | None]:
                 ),
                 restore.schema_version,
             )
-    except Exception:
+    except (OSError, sqlite3.Error, DomainError):
         # Never reflect a SQLite exception, path or other diagnostic in public output.
         return _check("sqlite_backup_restore", False, reason="backup_restore_unavailable"), None
 
@@ -80,9 +84,11 @@ def _graph_restore(source, project: str) -> dict:
     try:
         with source.transaction() as connection:
             expected = export_fixture_graph(connection, **scope)
-        with restore_fixture_graph(expected, bound_project=project) as restored:
-            with restored.transaction() as connection:
-                observed = export_fixture_graph(connection, **scope)
+        with (
+            restore_fixture_graph(expected, bound_project=project) as restored,
+            restored.transaction() as connection,
+        ):
+            observed = export_fixture_graph(connection, **scope)
         with source.transaction() as connection:
             source_after = export_fixture_graph(connection, **scope)
         passed = expected == observed == source_after and all(
@@ -93,13 +99,12 @@ def _graph_restore(source, project: str) -> dict:
             passed,
             reason=None if passed else "project_graph_mismatch",
         )
-    except Exception:
+    except (RestorePlanError, sqlite3.Error):
         return _check("project_graph_restore", False, reason="project_graph_unavailable")
 
 
 def _query_checks(source, project: str, backup_check: dict, schema: int | None) -> dict:
     config = ConfigRegistry()
-    config_ok = False
     try:
         revision = config.create_revision(
             project_id=project,
@@ -110,8 +115,8 @@ def _query_checks(source, project: str, backup_check: dict, schema: int | None) 
         config.activate(project, revision.revision_id)
         active = config.active(project)
         config_ok = active is not None and active.revision_id == revision.revision_id
-    except Exception:
-        pass
+    except ConfigValidationError:
+        config_ok = False
 
     def alive() -> bool:
         with source.transaction() as connection:
@@ -213,10 +218,9 @@ def run_checks() -> dict:
             checks["sqlite_backup_restore"] = backup_check
             checks["project_graph_restore"] = _graph_restore(source, project)
             checks.update(_query_checks(source, project, backup_check, schema))
-    except Exception:
-        for name in _LIMITS:
-            if name not in checks:
-                checks[name] = _check(name, False, reason="fixture_preflight_unavailable")
+    except (OSError, sqlite3.Error, DomainError, ValueError, TypeError):
+        for name in _LIMITS.keys() - {"release_fixture", "sqlite_fixture_windows"}:
+            checks[name] = _check(name, False, reason="fixture_preflight_unavailable")
     return checks
 
 
