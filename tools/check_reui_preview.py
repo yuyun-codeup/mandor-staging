@@ -15,6 +15,7 @@ DIST = ROOT / "ui" / "dashboard" / "reui-preview" / "dist"
 VIEWPORTS = {"desktop": (1366, 900), "narrow": (390, 844)}
 STATES = {
     "ready": ("Snapshot ready", True),
+    "incident": ("Dead-letter snapshot", True),
     "stale": ("Stale snapshot", True),
     "degraded": ("Offline snapshot", True),
     "loading": ("Loading snapshot", False),
@@ -33,6 +34,12 @@ def check_preview(browser, origin, output, name, width, height):
     def allow_loopback(route):
         if not route.request.url.startswith(origin + "/"):
             issues.append("Browser attempted to access an external origin")
+            route.abort()
+            return
+        if route.request.method != "GET" or route.request.resource_type in {
+            "xhr", "fetch", "websocket", "eventsource",
+        }:
+            issues.append("Unexpected data or mutation request")
             route.abort()
             return
         route.continue_()
@@ -61,19 +68,53 @@ def check_preview(browser, origin, output, name, width, height):
             "aria-busy", "true" if state == "loading" else "false"
         )
         runs = page.locator("#project-data tbody tr")
-        expect(runs).to_have_count(3 if visible else 0)
+        project = page.locator("#project-data")
+        attention = page.get_by_role("region", name="Attention")
         if visible:
-            badge = runs.last.locator("[data-slot=badge]")
-            expect(badge).to_have_text("UNKNOWN")
+            expect(runs).to_have_count(3 if state == "incident" else 2)
+            expect(attention).to_be_visible()
+            badge = runs.first.locator("[data-slot=badge]")
+            expect(badge).to_have_text("Success")
             badge_color = badge.evaluate("node => getComputedStyle(node).backgroundColor")
             assert badge_color not in {"transparent", "rgba(0, 0, 0, 0)"}
-            expect(page.get_by_role("note")).to_contain_text("Dead-letter requires review")
+            if state == "incident":
+                expect(runs.last.locator("[data-slot=badge]")).to_have_text("UNKNOWN")
+                note = attention.get_by_role("note")
+                expect(note).to_have_count(1)
+                expect(note).to_contain_text("Dead-letter requires review")
+                disclosure = note.locator("summary")
+                expect(disclosure).to_have_text("Attempt details for run_022")
+                details = note.get_by_text("Attempt: att_019 · Event: evt_042", exact=True)
+                expect(details).to_be_hidden()
+                picker.focus()
+                page.keyboard.press("Tab")
+                expect(disclosure).to_be_focused()
+                page.keyboard.press("Enter")
+                expect(details).to_be_visible()
+                expect(note.get_by_text("The fixture retry limit", exact=False)).to_be_visible()
+                page.keyboard.press("Space")
+                expect(details).to_be_hidden()
+                page.keyboard.press("Enter")
+                expect(details).to_be_visible()
+                expect(attention.locator("button, input, form")).to_have_count(0)
+            else:
+                expect(attention.get_by_text("No attention events in this snapshot.")).to_be_visible()
+                expect(attention.get_by_role("note")).to_have_count(0)
+                expect(attention.locator("summary")).to_have_count(0)
+                expect(project.get_by_text("att_019", exact=False)).to_have_count(0)
         else:
-            expect(page.locator("#project-data")).to_be_empty()
+            expect(project).to_be_empty()
+            expect(attention).to_have_count(0)
             expect(page.get_by_role("searchbox")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=output / f"{name}-{state}.png", full_page=True)
+
+    picker.select_option("incident")
+    page.get_by_text("Attempt details for run_022", exact=True).click()
+    picker.select_option("denied")
+    expect(page.locator("#project-data")).to_be_empty()
+    expect(page.get_by_text("att_019", exact=False)).to_have_count(0)
 
     picker.select_option("ready")
     search = page.get_by_role("searchbox", name="Filter tasks")
@@ -123,7 +164,10 @@ def main():
         "browser": f"Chromium {version}",
         "viewports": VIEWPORTS,
         "fixture_states": list(STATES),
-        "checks": ["ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser"],
+        "checks": [
+            "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
+            "event-driven attention", "denied suppression", "no mutation requests",
+        ],
     }
     print(json.dumps(manifest))
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
