@@ -10,7 +10,7 @@ import hashlib
 import json
 import secrets
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -265,15 +265,13 @@ class FakeObjectStorage:
         stored = self._stored(project_id, digest)
         if not isinstance(hold, bool):
             raise TypeError("hold must be a boolean")
-        stored.handle = ArtifactHandle(
-            **{**stored.handle.__dict__, "hold": hold}  # type: ignore[arg-type]
-        )
+        stored.handle = replace(stored.handle, hold=hold)
         self._record("hold_updated", stored.handle.project_id, digest, {"hold": hold})
         return stored.handle
 
     def _delete(self, stored: _StoredArtifact, *, reason: str) -> ArtifactHandle:
         handle = stored.handle
-        stored.handle = ArtifactHandle(**{**handle.__dict__, "tombstoned": True})  # type: ignore[arg-type]
+        stored.handle = replace(handle, tombstoned=True)
         stored.content = b""
         self._record("tombstoned", handle.project_id, handle.digest, {"reason": reason})
         return stored.handle
@@ -296,10 +294,8 @@ class FakeObjectStorage:
             for stored in self._objects.values()
             if not stored.handle.tombstoned
             and not stored.handle.hold
-            and (
-                stored.handle.retention_until is None
-                or stored.handle.retention_until <= current
-            )
+            and stored.handle.retention_until is not None
+            and stored.handle.retention_until <= current
         )
 
     def purge_expired(self, *, now: datetime | None = None) -> tuple[ArtifactHandle, ...]:
