@@ -213,25 +213,26 @@ class ApplicationBoundary:
             )
             return {"status": "accepted", "command": name}
         if name == "create_run":
-            project_id = str(_required(payload, "project_id"))
-            config_revision_id = str(payload.get("config_revision_id", "default"))
+            ids = tuple(str(_required(payload, key)) for key in ("run_id", "project_id", "task_id"))
+            run_options = {
+                "workflow_id": str(payload.get("workflow_id", "default")),
+                "workflow_version": str(payload.get("workflow_version", "1")),
+                "engine_id": str(payload.get("engine_id", "builtin")),
+                "engine_version": str(payload.get("engine_version", "1")),
+                "state": str(payload.get("state", "pending")),
+            }
             if isinstance(self.config_registry, SQLiteConfigRegistry):
-                active = self.config_registry.active(project_id)
-                if active is not None and "config_revision_id" not in payload:
-                    config_revision_id = active.revision_id
-                elif config_revision_id != (active.revision_id if active is not None else "default"):
-                    raise DomainError(ErrorCode.CONFIG_CONFLICT, "Run configuration is not active")
-            self.store.create_run(
-                str(_required(payload, "run_id")),
-                project_id,
-                str(_required(payload, "task_id")),
-                workflow_id=str(payload.get("workflow_id", "default")),
-                workflow_version=str(payload.get("workflow_version", "1")),
-                engine_id=str(payload.get("engine_id", "builtin")),
-                engine_version=str(payload.get("engine_version", "1")),
-                config_revision_id=config_revision_id,
-                state=str(payload.get("state", "pending")),
-            )
+                requested = (
+                    str(payload["config_revision_id"]) if "config_revision_id" in payload else None
+                )
+                self.config_registry.create_run_with_active_config(
+                    *ids, requested_revision=requested, **run_options,
+                )
+            else:
+                self.store.create_run(
+                    *ids, config_revision_id=str(payload.get("config_revision_id", "default")),
+                    **run_options,
+                )
             return {"status": "accepted", "command": name}
         if name == "create_job":
             self.store.create_job(

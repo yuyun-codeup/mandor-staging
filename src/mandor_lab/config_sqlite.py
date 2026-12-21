@@ -147,6 +147,8 @@ class SQLiteConfigRegistry(ConfigRegistry):
         payload: Mapping[str, Any],
     ) -> ConfigRevision:
         self._scope(project_id)
+        if revision_id == "default":
+            raise ConfigValidationError("default is reserved for legacy run configuration")
         if type(version) is not int or not 1 <= version <= _MAX_VERSION:
             raise ConfigValidationError("configuration version must be a positive SQLite integer")
         wire, detached = _encoded_payload(payload)
@@ -253,3 +255,34 @@ class SQLiteConfigRegistry(ConfigRegistry):
 
     def rollback(self, project_id: str, revision_id: str) -> ConfigRevision:
         return self._move(project_id, revision_id, action="rollback")
+
+    def create_run_with_active_config(
+        self,
+        run_id: str,
+        project_id: str,
+        task_id: str,
+        *,
+        requested_revision: str | None,
+        workflow_id: str,
+        workflow_version: str,
+        engine_id: str,
+        engine_version: str,
+        state: str,
+    ) -> None:
+        """Validate and pin active config in the same SQLite write as the run."""
+        self._scope(project_id)
+        with self._lock, self.store.transaction(immediate=True) as con:
+            pointer = _pointer(con, project_id)
+            pinned = "default"
+            if pointer is not None:
+                revision = self._get(con, project_id, pointer[0])
+                if revision is None:
+                    raise ConfigValidationError("stored configuration revision is unavailable")
+                pinned = revision.revision_id
+            if requested_revision is not None and requested_revision != pinned:
+                raise DomainError(ErrorCode.CONFIG_CONFLICT, "Run configuration is not active")
+            self.store._insert_run(
+                con, run_id, project_id, task_id, workflow_id=workflow_id,
+                workflow_version=workflow_version, engine_id=engine_id,
+                engine_version=engine_version, config_revision_id=pinned, state=state,
+            )

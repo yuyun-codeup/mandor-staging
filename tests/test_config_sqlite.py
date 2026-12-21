@@ -275,6 +275,65 @@ def test_duplicate_version_across_connections_does_not_replace_configuration(tmp
         assert [item.action for item in _audit(store)] == ["config_revision.create"]
 
 
+
+def test_stale_explicit_pin_is_rechecked_in_write_transaction(tmp_path, monkeypatch):
+    path = tmp_path / "pin-race.sqlite"
+    with SQLiteStore.open(path) as store, SQLiteStore.open(path) as other:
+        store.create_project(PROJECT, "Fixture")
+        store.create_task("fixture-task", PROJECT, "Fixture task")
+        app = ApplicationBoundary(store=store)
+        transport = LocalTransport(app)
+        registry = app.config_registry
+        other_registry = SQLiteConfigRegistry(other)
+        _create(registry, "rev-1", 1)
+        _create(registry, "rev-2", 2)
+        registry.activate(PROJECT, "rev-1")
+        initial = registry.active(PROJECT).revision_id
+        create = registry.create_run_with_active_config
+
+        def change_before_write(*args, **options):
+            # The caller saw rev-1 and issued a command. Another connection
+            # commits before the run's write transaction can read the pointer.
+            other_registry.activate(PROJECT, "rev-2")
+            return create(*args, **options)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(registry, "create_run_with_active_config", change_before_write)
+            response = _call(
+                transport, "create_run", task_id="fixture-task", run_id="stale-run",
+                config_revision_id=initial,
+            )
+        assert response["error"]["code"] == "config_conflict"
+        assert store.fetch_one("runs", "stale-run") is None
+        assert _call(transport, "create_run", task_id="fixture-task", run_id="fresh-run")["ok"]
+        assert store.fetch_one("runs", "fresh-run")["config_revision_id"] == "rev-2"
+
+
+def test_default_remains_a_legacy_sentinel_and_never_resolves_to_persisted_config():
+    with SQLiteStore.open() as store:
+        store.create_project(PROJECT, "Fixture")
+        store.create_task("fixture-task", PROJECT, "Fixture task")
+        store.create_run("legacy-run", PROJECT, "fixture-task")
+        registry = SQLiteConfigRegistry(store)
+        with pytest.raises(ConfigValidationError, match="default is reserved"):
+            _create(registry, "default", 1)
+        with pytest.raises(sqlite3.IntegrityError), store.transaction() as con:
+            con.execute(
+                """INSERT INTO project_config_revisions
+                       (project_id, revision_id, version, payload_json, created_at)
+                   VALUES (?, 'default', 1, '{}', '2000-01-01')""",
+                (PROJECT,),
+            )
+        assert registry.get(PROJECT, "default") is None
+        assert registry.active(PROJECT) is None
+        assert store.fetch_one("runs", "legacy-run")["config_revision_id"] == "default"
+
+        memory = ConfigRegistry()
+        created = _create(memory, "default", 1)
+        assert created.revision_id == "default"
+
+
+
 def test_memory_injection_and_owner_cli():
     with SQLiteStore.open() as store:
         memory = ConfigRegistry()

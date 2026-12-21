@@ -327,7 +327,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         CREATE TABLE IF NOT EXISTS project_config_revisions (
             project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-            revision_id TEXT NOT NULL,
+            revision_id TEXT NOT NULL CHECK (revision_id <> 'default'),
             version INTEGER NOT NULL CHECK (version > 0),
             payload_json TEXT NOT NULL,
             created_at TEXT NOT NULL,
@@ -513,26 +513,47 @@ class SQLiteStore:
         state: str = "pending",
     ) -> None:
         with self.transaction(immediate=True) as connection:
-            connection.execute(
-                """
-                INSERT INTO runs(
-                    run_id, project_id, task_id, workflow_id, workflow_version,
-                    engine_id, engine_version, config_revision_id, state, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    run_id,
-                    project_id,
-                    task_id,
-                    workflow_id,
-                    workflow_version,
-                    engine_id,
-                    engine_version,
-                    config_revision_id,
-                    state,
-                    _timestamp(),
-                ),
+            self._insert_run(
+                connection, run_id, project_id, task_id, workflow_id=workflow_id,
+                workflow_version=workflow_version, engine_id=engine_id,
+                engine_version=engine_version, config_revision_id=config_revision_id, state=state,
             )
+
+    @staticmethod
+    def _insert_run(
+        connection: sqlite3.Connection,
+        run_id: str,
+        project_id: str,
+        task_id: str,
+        *,
+        workflow_id: str,
+        workflow_version: str,
+        engine_id: str,
+        engine_version: str,
+        config_revision_id: str,
+        state: str,
+    ) -> None:
+        """Insert one run in the caller's existing write transaction."""
+        connection.execute(
+            """
+            INSERT INTO runs(
+                run_id, project_id, task_id, workflow_id, workflow_version,
+                engine_id, engine_version, config_revision_id, state, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                run_id,
+                project_id,
+                task_id,
+                workflow_id,
+                workflow_version,
+                engine_id,
+                engine_version,
+                config_revision_id,
+                state,
+                _timestamp(),
+            ),
+        )
 
     def create_step(
         self,
