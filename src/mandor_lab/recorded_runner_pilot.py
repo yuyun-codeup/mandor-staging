@@ -29,7 +29,7 @@ from mandor_lab.github import (
 from mandor_lab.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology, TopologyDrift
 from mandor_lab.runners.contracts import RunnerCapability, select_runner
 from mandor_lab.runners.managed import ManagedProcessRunner
-from mandor_lab.runners.pilot import _REQUIRED, _RUNNER_ID, _SourcePin, _run_pilot_at
+from mandor_lab.runners.pilot import _REQUIRED, _RUNNER_ID, _run_pilot_at, _SourcePin
 
 _BASE = "https://fixtures.github.test"
 _PROJECT = "fixture-recorded-project"
