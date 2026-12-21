@@ -57,6 +57,10 @@ rehearsal, and an owner.
 Until this template is filled with staging data, production readiness remains
 blocked even if local CI is green.
 
+## Driver lokal multi-writer (bukan pengukuran staging)
+
+[Driver concurrent writer](sqlite-concurrent-writers.md) mengukur 1/2/4/8/16 thread dan koneksi SQLite terpisah dengan workload pendek dan lease takeover fixture. Hasil ini berbeda dari harness serial serta window contoh di bawah; keduanya tidak memenuhi rehearsal staging #12/#53.
+
 ## Laporan fixture CI (bukan pengukuran staging)
 
 Di tab **Actions → SQLite fixture evidence**, pilih **Run workflow** pada revisi yang

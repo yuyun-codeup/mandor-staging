@@ -1,0 +1,57 @@
+name: Concurrent SQLite writer fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor_lab/sqlite_contention.py"
+      - "src/mandor_lab/scheduler.py"
+      - "src/mandor_lab/dispatch_queue.py"
+      - "src/mandor_lab/storage/**"
+      - "src/mandor_lab/domain/**"
+      - "tests/test_sqlite_contention_driver.py"
+      - "docs/operations/sqlite-concurrent-writers.md"
+      - ".github/workflows/sqlite-concurrent-writers.yml"
+      - "pyproject.toml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor_lab/sqlite_contention.py"
+      - "src/mandor_lab/scheduler.py"
+      - "src/mandor_lab/dispatch_queue.py"
+      - "src/mandor_lab/storage/**"
+      - "src/mandor_lab/domain/**"
+      - "tests/test_sqlite_contention_driver.py"
+      - "docs/operations/sqlite-concurrent-writers.md"
+      - ".github/workflows/sqlite-concurrent-writers.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  concurrent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Mandor
+        run: python -m pip install -e .
+      - name: Measure disposable SQLite writer matrix
+        run: |
+          python -m mandor_lab.sqlite_contention --ci > sqlite-concurrent-writers.json
+          cat sqlite-concurrent-writers.json
+          git rev-parse HEAD > sqlite-concurrent-checkout.txt
+      - name: Store aggregate report and tested checkout
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlite-concurrent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            sqlite-concurrent-writers.json
+            sqlite-concurrent-checkout.txt
+          retention-days: 14
