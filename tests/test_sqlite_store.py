@@ -7,25 +7,26 @@ import pytest
 
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.storage import SQLiteStore
+from mandor_lab.storage.sqlite import MIGRATIONS
 
 
 def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
     path = tmp_path / "mandor.db"
     store = SQLiteStore.open(path)
     store.migrate()
-    migration_count = store._connection.execute(
-        "SELECT COUNT(*) AS count FROM schema_migrations"
-    ).fetchone()["count"]
-    assert migration_count == 3
+    expected = [version for version, _ in MIGRATIONS]
+    assert [row[0] for row in store._connection.execute(
+        "SELECT version FROM schema_migrations ORDER BY version"
+    )] == expected
     assert store._connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert store._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     store.close()
 
     reopened = SQLiteStore.open(path)
     reopened.migrate()
-    assert reopened._connection.execute(
-        "SELECT COUNT(*) AS count FROM schema_migrations"
-    ).fetchone()["count"] == 2
+    assert [row[0] for row in reopened._connection.execute(
+        "SELECT version FROM schema_migrations ORDER BY version"
+    )] == expected
     reopened.close()
 
 
