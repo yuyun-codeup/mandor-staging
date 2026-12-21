@@ -77,3 +77,13 @@ footer { padding-top: 1.5rem; font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::after, *::before { transition: none !important; scroll-behavior: auto !important; }
 }
+
+.queue-panel, .run-panel { margin-bottom: 1rem; }
+.queue-counts, .run-facts { display: grid; gap: .8rem; margin-top: .75rem; }
+.queue-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.queue-counts div { border-inline-start: .18rem solid var(--color-primary); padding-inline-start: .6rem; }
+.queue-counts dd { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.queue-counts dt, .run-facts dt { color: var(--color-muted-foreground); font-size: .85rem; }
+.run-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.run-facts dd { overflow-wrap: anywhere; }
+.run-panel .control { width: fit-content; max-width: 100%; margin-top: .6rem; }
