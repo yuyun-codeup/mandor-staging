@@ -21,6 +21,8 @@ def build_fixture() -> dict:
                 (project, "audit_001", "run.created"),
                 (other, "audit_outside", "other.project.action"),
                 (project, "audit_002", "review.requested"),
+                (project, "audit_003", "run.created"),
+                (project, "audit_004", "run.created"),
             )):
                 log.append(
                     connection, audit_id=record_id, project_id=scope, action=action,
