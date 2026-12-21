@@ -16,7 +16,7 @@ def test_migrations_are_repeatable_and_enable_sqlite_safety(tmp_path) -> None:
     migration_count = store._connection.execute(
         "SELECT COUNT(*) AS count FROM schema_migrations"
     ).fetchone()["count"]
-    assert migration_count == 2
+    assert migration_count == 3
     assert store._connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert store._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     store.close()
