@@ -10,7 +10,8 @@ def test_dashboard_assets_are_local_and_present():
 
     assert 'rel="stylesheet" href="./styles.css"' in index
     assert '<script src="./app.js"></script>' in index
-    assert "MandorReUI" in script
+    assert 'id="fixture-state"' in index
+    assert '$("#fixture-state").addEventListener("change"' in script
     assert "--reui-brand" in styles
     assert "UNKNOWN" in index
     assert "No provider access" in index
