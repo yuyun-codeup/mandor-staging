@@ -213,7 +213,7 @@ def check_preview(browser, origin, output, name, width, height):
     search.fill("nonexistent")
     expect(page.locator("#task-list")).to_contain_text("No tasks match this filter.")
     search.fill("")
-    page.get_by_role("button", name="Next").click()
+    page.get_by_role("navigation", name="Task pages").get_by_role("button", name="Next").click()
     expect(page.get_by_role("navigation", name="Task pages")).to_contain_text("Page 2 of 2")
     assert not issues, issues
     context.close()
