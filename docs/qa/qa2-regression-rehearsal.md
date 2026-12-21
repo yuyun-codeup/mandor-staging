@@ -5,6 +5,8 @@ atau production readiness. Issue #12 tetap terbuka sampai rehearsal staging
 yang berwenang memiliki evidence terlampir, restore/key-rotation drill selesai,
 owner sign-off diterima, dan go/no-go diputuskan.
 
+Jalankan [dry-run kesiapan operator](../operations/operator-fixture-dry-run.md) untuk manifest publik fixture. Hasilnya tetap HOLD dan bukan bagian dari sign-off staging.
+
 ## Tujuan dan batas aman
 
 QA-2 menjaga satu matriks untuk regresi lokal/fake, failure injection, dan
