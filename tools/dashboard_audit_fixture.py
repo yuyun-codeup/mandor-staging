@@ -8,7 +8,6 @@ from mandor_lab.observability.audit import AuditLog
 from mandor_lab.storage.sqlite import SQLiteStore
 from mandor_lab.transport.local import LocalTransport
 
-
 PREVIEW_PROJECT = "preview-local"
 PUBLIC_FIELDS = ("audit_id", "action", "occurred_at")
 
