@@ -86,7 +86,9 @@ def test_failed_preflight_never_creates_a_run_or_calls_launch(case, tmp_path, mo
     assert not path.exists()
 
 
-@pytest.mark.parametrize("change", ["different-head", "missing-pin", "unscoped", "task-drift"])
+@pytest.mark.parametrize(
+    "change", ["different-head", "missing-pin", "unscoped", "task-drift", "downgraded-default-revision"]
+)
 def test_durable_pin_mismatch_is_rejected_after_reopening(tmp_path, change):
     pin, title = integrated._validated_source(integrated._cassette("verified"))
     scope = pilot._Scope(project=pin.project_id, pr=pin.issue_number)
@@ -107,6 +109,11 @@ def test_durable_pin_mismatch_is_rejected_after_reopening(tmp_path, change):
         elif change == "task-drift":
             with store.transaction() as con:
                 con.execute("UPDATE tasks SET title = 'Different synthetic task'")
+        elif change == "downgraded-default-revision":
+            with store.transaction() as con:
+                con.execute("DELETE FROM fixture_runner_source_pins")
+                con.execute("UPDATE runs SET config_revision_id = 'default'")
+            pin = None
         runner = ManagedProcessRunner(runner_id=pilot._RUNNER_ID)
         with pytest.raises(DomainError) as denied:
             pilot._FixturePilot(store, runner, scope, source_pin=pin)

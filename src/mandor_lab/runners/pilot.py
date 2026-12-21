@@ -44,6 +44,9 @@ _SIGNER = HmacEnvelopeSigner(b"public-test-input-for-mandor-runner-pilot")
 _CLOCK = datetime(2030, 1, 1, tzinfo=UTC)  # Deterministic signing and verification time for the tape.
 _RUNNER_ID = "managed-fixture"
 _ACTOR = "fixture-owner"
+_LEGACY_TASK_ID = "fixture-task"
+_LEGACY_TASK_TITLE = "Synthetic owner task"
+_LEGACY_REVISION = "default"
 
 
 @dataclass(frozen=True)
@@ -111,12 +114,16 @@ def _validate_source_pin(con, scope: _Scope, source_pin: _SourcePin | None) -> N
         """,
         (scope.project, scope.run),
     ).fetchone()
-    if source_pin is None and (
-        row is None or (row["source_json"] is None and row["config_revision_id"] == "default")
-    ):
-        return
+    if source_pin is None:
+        if (
+            scope == _Scope() and row is not None and row["source_json"] is None
+            and row["config_revision_id"] == _LEGACY_REVISION
+            and row["task_id"] == _LEGACY_TASK_ID and row["title"] == _LEGACY_TASK_TITLE
+        ):
+            return
+        raise DomainError(ErrorCode.CONFLICT, "Only the original fixture scope may have no source pin")
     if (
-        source_pin is None or row is None or scope.project != source_pin.project_id
+        row is None or scope.project != source_pin.project_id
         or scope.pr != source_pin.issue_number or row["source_json"] != source_pin.encoded()
         or row["config_revision_id"] != source_pin.config_revision_id
         or row["task_id"] != source_pin.task_id
@@ -387,15 +394,15 @@ class _FixturePilot:
 
 def _seed(
     store: SQLiteStore, scope: _Scope, *,
-    source_pin: _SourcePin | None = None, task_title: str = "Synthetic owner task",
+    source_pin: _SourcePin | None = None, task_title: str = _LEGACY_TASK_TITLE,
 ) -> None:
     if source_pin is not None and (
         source_pin.project_id != scope.project or source_pin.issue_number != scope.pr
         or sha256(task_title.encode()).hexdigest() != source_pin.title_digest
     ):
         raise DomainError(ErrorCode.CONFLICT, "Fixture task does not match the source snapshot")
-    task_id = source_pin.task_id if source_pin is not None else "fixture-task"
-    revision = source_pin.config_revision_id if source_pin is not None else "default"
+    task_id = source_pin.task_id if source_pin is not None else _LEGACY_TASK_ID
+    revision = source_pin.config_revision_id if source_pin is not None else _LEGACY_REVISION
     store.create_project(scope.project, "Synthetic pilot")
     store.create_task(task_id, scope.project, task_title)
     store.create_run(scope.run, scope.project, task_id, state="running", config_revision_id=revision)
