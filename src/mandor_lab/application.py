@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from mandor_lab.config import ConfigRegistry
+from mandor_lab.config_sqlite import SQLiteConfigRegistry
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.observability.dashboard import OperatorDashboardView
 from mandor_lab.observability.read_model import OperatorReadModel
@@ -18,6 +19,7 @@ from mandor_lab.readiness import (
     ReadinessInput,
     ReadinessReason,
 )
+from mandor_lab.storage.sqlite import SQLiteStore
 from mandor_lab.transport.protocol import (
     CommandRequest,
     ErrorEnvelope,
@@ -56,7 +58,13 @@ class ApplicationBoundary:
         operator_dashboard: OperatorDashboardView | None = None,
     ) -> None:
         self.store = store
-        self.config_registry = config_registry or ConfigRegistry()
+        if isinstance(config_registry, SQLiteConfigRegistry) and config_registry.store is not store:
+            raise ValueError("SQLite config registry must use the application's SQLite store")
+        if config_registry is None:
+            config_registry = (
+                SQLiteConfigRegistry(store) if isinstance(store, SQLiteStore) else ConfigRegistry()
+            )
+        self.config_registry = config_registry
         self.workflow_registry = workflow_registry
         self.read_model = read_model or OperatorReadModel(store._connection)
         self.readiness_evidence = readiness_evidence
@@ -205,17 +213,26 @@ class ApplicationBoundary:
             )
             return {"status": "accepted", "command": name}
         if name == "create_run":
-            self.store.create_run(
-                str(_required(payload, "run_id")),
-                str(_required(payload, "project_id")),
-                str(_required(payload, "task_id")),
-                workflow_id=str(payload.get("workflow_id", "default")),
-                workflow_version=str(payload.get("workflow_version", "1")),
-                engine_id=str(payload.get("engine_id", "builtin")),
-                engine_version=str(payload.get("engine_version", "1")),
-                config_revision_id=str(payload.get("config_revision_id", "default")),
-                state=str(payload.get("state", "pending")),
-            )
+            ids = tuple(str(_required(payload, key)) for key in ("run_id", "project_id", "task_id"))
+            run_options = {
+                "workflow_id": str(payload.get("workflow_id", "default")),
+                "workflow_version": str(payload.get("workflow_version", "1")),
+                "engine_id": str(payload.get("engine_id", "builtin")),
+                "engine_version": str(payload.get("engine_version", "1")),
+                "state": str(payload.get("state", "pending")),
+            }
+            if isinstance(self.config_registry, SQLiteConfigRegistry):
+                requested = (
+                    str(payload["config_revision_id"]) if "config_revision_id" in payload else None
+                )
+                self.config_registry.create_run_with_active_config(
+                    *ids, requested_revision=requested, **run_options,
+                )
+            else:
+                self.store.create_run(
+                    *ids, config_revision_id=str(payload.get("config_revision_id", "default")),
+                    **run_options,
+                )
             return {"status": "accepted", "command": name}
         if name == "create_job":
             self.store.create_job(
@@ -226,10 +243,13 @@ class ApplicationBoundary:
             )
             return {"status": "accepted", "command": name}
         if name == "create_config_revision":
+            version = _required(payload, "version")
+            if not isinstance(self.config_registry, SQLiteConfigRegistry):
+                version = int(version)  # Preserve the injected in-memory fixture contract.
             revision = self.config_registry.create_revision(
                 project_id=str(_required(payload, "project_id")),
                 revision_id=str(_required(payload, "revision_id")),
-                version=int(_required(payload, "version")),
+                version=version,
                 payload=payload.get("config", {}),
             )
             return {"status": "accepted", "revision": revision.safe_dict()}
