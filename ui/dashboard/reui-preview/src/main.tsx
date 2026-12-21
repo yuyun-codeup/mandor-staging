@@ -1,6 +1,6 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { fixtureStates, readSnapshot, type FixtureState } from "./fixtures";
+import { fixtureStates, queueStages, readSnapshot, type FixtureState } from "./fixtures";
 import { Alert, AlertDescription, AlertTitle } from "./vendor/reui/alert";
 import { Badge } from "./vendor/reui/badge";
 import "./styles.css";
@@ -11,8 +11,15 @@ function App() {
   const [state, setState] = useState<FixtureState>("ready");
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [runId, setRunId] = useState("");
   const fixture = fixtureStates[state];
   const snapshot = readSnapshot(state);
+  const selectedRun = snapshot?.runs.find((run) => run.id === runId) ?? snapshot?.runs[0];
+  const linkedTasks = snapshot?.tasks.filter((task) => task.runId === selectedRun?.id) ?? [];
+  const queue = snapshot?.tasks.reduce((counts, task) => {
+    counts[task.stage] += 1;
+    return counts;
+  }, { waiting: 0, active: 0, held: 0, complete: 0 });
   const query = filter.trim().toLowerCase();
   const filtered = snapshot?.tasks.filter(({ title, description }) =>
     (title + " " + description).toLowerCase().includes(query),
@@ -42,6 +49,7 @@ function App() {
             const next = event.target.value;
             if (!Object.hasOwn(fixtureStates, next)) return;
             setState(next as FixtureState);
+            setRunId("");
             setFilter("");
             setPage(0);
           }}>
@@ -59,7 +67,16 @@ function App() {
       </Alert>
 
       <div id="project-data" aria-busy={state === "loading"}>
-        {snapshot && <>
+        {snapshot && queue && <>
+          <section className="panel queue-panel" aria-labelledby="queue-heading">
+            <h2 id="queue-heading">Queue summary</h2>
+            <p className="muted">Tasks by stage in this snapshot, before filtering.</p>
+            <dl className="queue-counts">
+              {(["waiting", "active", "held"] as const).map((stage) => (
+                <div key={stage}><dt>{queueStages[stage]}</dt><dd>{queue[stage]}</dd></div>
+              ))}
+            </dl>
+          </section>
           <div className="columns">
             <section className="panel" aria-labelledby="runs-heading">
               <h2 id="runs-heading">Recent runs</h2>
@@ -96,9 +113,24 @@ function App() {
             </section>
           </div>
 
+          {selectedRun && <section className="panel run-panel" aria-labelledby="run-detail-heading">
+            <h2 id="run-detail-heading">Run details</h2>
+            <label className="control"><span>Inspect run</span>
+              <select value={selectedRun.id} onChange={(event) => setRunId(event.target.value)}>
+                {snapshot.runs.map((run) => <option key={run.id} value={run.id}>{run.id} · {run.workflow}</option>)}
+              </select>
+            </label>
+            <dl className="run-facts" aria-live="polite">
+              <div><dt>Attempt</dt><dd>{selectedRun.attemptId}</dd></div>
+              <div><dt>Status</dt><dd>{selectedRun.status}</dd></div>
+              <div><dt>Started (UTC)</dt><dd><time dateTime={selectedRun.startedAt}>{selectedRun.startedAt}</time></dd></div>
+              <div><dt>Related tasks</dt><dd>{linkedTasks.map((task) => task.title).join(", ") || "No related tasks."}</dd></div>
+            </dl>
+          </section>}
+
           <section className="panel" aria-labelledby="tasks-heading">
             <div className="fixtures">
-              <h2 id="tasks-heading">Tasks needing context</h2>
+              <h2 id="tasks-heading">Project tasks</h2>
               <label className="control">
                 <span>Filter tasks</span>
                 <input type="search" value={filter} onChange={(event) => {
@@ -111,7 +143,10 @@ function App() {
               {!pageCount && <p>No tasks match this filter.</p>}
               {filtered.slice(page * pageSize, (page + 1) * pageSize).map((task) =>
                 <article key={task.id} className="task">
-                  <details><summary>{task.title}</summary><p>{task.id} · {task.description}</p></details>
+                  <details><summary>{task.title}</summary>
+                    <p>{task.id} · {task.description}</p>
+                    <p>Queue stage: {queueStages[task.stage]} · Run: {task.runId ?? "Not assigned"}</p>
+                  </details>
                 </article>,
               )}
             </div>
