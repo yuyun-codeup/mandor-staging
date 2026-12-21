@@ -88,6 +88,10 @@ def check_preview(browser, origin, output, name, width, height):
             expect(queue.locator("dd")).to_have_text(
                 ["0", "1", "1"] if state == "incident" else ["1", "1", "0"]
             )
+            expect(queue.get_by_test_id("dispatch-backlog")).to_have_text(
+                "Dispatch jobs (local snapshot): 1 pending · "
+                + ("1 retry · 1 unknown" if state == "incident" else "0 retry · 0 unknown")
+            )
             inspect_run = run_detail.get_by_role("combobox", name="Inspect run")
             expect(inspect_run).to_have_value("run_024")
             expect(run_detail.locator("dd")).to_have_text([
@@ -134,6 +138,7 @@ def check_preview(browser, origin, output, name, width, height):
         else:
             expect(audit).to_have_count(0)
             expect(project).to_be_empty()
+            expect(project.get_by_test_id("dispatch-backlog")).to_have_count(0)
             expect(queue).to_have_count(0)
             expect(run_detail).to_have_count(0)
             expect(attention).to_have_count(0)
@@ -252,7 +257,7 @@ def main():
             "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
             "event-driven attention", "denied suppression", "no mutation requests",
             "snapshot-derived queue counts", "keyboard run details", "task-to-run association",
-            "read-only outbox and keyboard status filter",
+            "read-only outbox and keyboard status filter", "project-scoped dispatch backlog",
         ],
     }
     print(json.dumps(manifest))

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "healthy": {
+    "pending": 1,
+    "retry": 0,
+    "unknown": 0
+  },
+  "incident": {
+    "pending": 1,
+    "retry": 1,
+    "unknown": 1
+  }
+}

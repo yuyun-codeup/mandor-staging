@@ -85,6 +85,10 @@ function App() {
                 <div key={stage}><dt>{queueStages[stage]}</dt><dd>{queue[stage]}</dd></div>
               ))}
             </dl>
+            <p className="muted" data-testid="dispatch-backlog">
+              Dispatch jobs (local snapshot): {snapshot.dispatchBacklog.pending} pending ·{" "}
+              {snapshot.dispatchBacklog.retry} retry · {snapshot.dispatchBacklog.unknown} unknown
+            </p>
           </section>
           <div className="columns">
             <section className="panel" aria-labelledby="runs-heading">
