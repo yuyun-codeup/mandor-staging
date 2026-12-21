@@ -1,4 +1,5 @@
 import auditFixture from "./audit-fixture.v1.json";
+import backlogFixture from "./dispatch-backlog.v1.json";
 
 export const fixtureStates = {
   ready: { label: "Ready", title: "Snapshot ready", note: "Showing the synthetic project snapshot.", variant: "success", showRows: true },
@@ -69,6 +70,7 @@ const currentDeliveries: readonly FixtureDelivery[] = [
 export type AuditRow = Readonly<{ audit_id: string; action: string; occurred_at: string }>;
 
 type FixtureSnapshot = {
+  readonly dispatchBacklog: Readonly<Record<"pending" | "retry" | "unknown", number>>;
   readonly auditRows: readonly AuditRow[];
   readonly runs: ReadonlyArray<(typeof runs)[number]>;
   readonly tasks: readonly Task[];
@@ -78,6 +80,7 @@ type FixtureSnapshot = {
 
 const completedEvent = { kind: "run.completed", id: "evt_041", runId: "run_024" } as const;
 const healthy: FixtureSnapshot = {
+  dispatchBacklog: backlogFixture.healthy,
   auditRows: auditFixture.items,
   runs: runs.filter((run) => run.status !== "UNKNOWN"),
   tasks,
@@ -86,6 +89,7 @@ const healthy: FixtureSnapshot = {
 };
 
 const incident: FixtureSnapshot = {
+  dispatchBacklog: backlogFixture.incident,
   auditRows: auditFixture.items,
   runs,
   deliveries: [
