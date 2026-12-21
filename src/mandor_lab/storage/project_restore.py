@@ -136,15 +136,22 @@ def restore_fixture_graph(manifest: dict, *, bound_project: str) -> Iterator[SQL
         yield destination
 
 
-def main() -> None:
-    """Run an isolated demo; take no database paths, manifest files, or credentials."""
+@contextmanager
+def fixture_graph_source() -> Iterator[tuple[SQLiteStore, str]]:
+    """Create a disposable in-memory source with one synthetic task/run/step."""
     project = "fixture-project-1"
-    scope = {"bound_project": project, "requested_project": project}
     with SQLiteStore.open(":memory:") as source:
         source.create_project(project, "Synthetic source")
         source.create_task("fixture-task-1", project, "Synthetic task")
         source.create_run("fixture-run-1", project, "fixture-task-1")
         source.create_step("fixture-step-1", project, "fixture-run-1")
+        yield source, project
+
+
+def main() -> None:
+    """Run an isolated demo; take no database paths, manifest files, or credentials."""
+    with fixture_graph_source() as (source, project):
+        scope = {"bound_project": project, "requested_project": project}
         with source.transaction() as con:
             manifest = export_fixture_graph(con, **scope)
         with (

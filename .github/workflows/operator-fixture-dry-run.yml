@@ -1,0 +1,55 @@
+name: Operator fixture dry-run
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/operator-fixture-dry-run.yml'
+      - 'docs/operations/release-fixture/sample.json'
+      - 'src/mandor_lab/**'
+      - 'tools/fixtures/sqlite-windows.v1.json'
+      - 'tools/operator_dry_run.py'
+      - 'tools/sqlite_benchmark_evidence.py'
+      - 'tests/test_operator_dry_run.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/operator-fixture-dry-run.yml'
+      - 'docs/operations/release-fixture/sample.json'
+      - 'src/mandor_lab/**'
+      - 'tools/fixtures/sqlite-windows.v1.json'
+      - 'tools/operator_dry_run.py'
+      - 'tools/sqlite_benchmark_evidence.py'
+      - 'tests/test_operator_dry_run.py'
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run disposable operator rehearsal
+        env:
+          PYTHONPATH: src
+        run: |
+          python tools/operator_dry_run.py \
+            --commit-sha "$(git rev-parse HEAD)" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --source github-actions > "$RUNNER_TEMP/operator-fixture.json"
+      - name: Upload aggregate HOLD report only
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/operator-fixture.json
+          if-no-files-found: error
+          retention-days: 14
