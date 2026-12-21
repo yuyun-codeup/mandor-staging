@@ -180,13 +180,13 @@ class WorkflowDefinition:
         if not isinstance(capabilities, (list, tuple)):
             raise WorkflowValidationError("workflow capabilities must be a list")
         return cls(
-            workflow_id=str(workflow_id) if workflow_id is not None else "",
-            version=str(document.get("version", "")),
-            steps=tuple(str(step) for step in steps),
+            workflow_id=workflow_id if workflow_id is not None else "",
+            version=document.get("version", ""),
+            steps=tuple(steps),
             metadata=document.get("metadata", {}),
-            kind=str(document.get("kind", "standard")),
-            required_capabilities=tuple(str(capability) for capability in capabilities),
-            spec_kit=str(document["spec_kit"]) if document.get("spec_kit") is not None else None,
+            kind=document.get("kind", "standard"),
+            required_capabilities=tuple(capabilities),
+            spec_kit=document.get("spec_kit"),
         )
 
     @classmethod
@@ -369,17 +369,20 @@ class SpecKitAdapter:
             steps = [phase.get("name") if isinstance(phase, Mapping) else phase for phase in candidate["phases"]]
         if workflow_id is None or not isinstance(steps, (list, tuple)) or not steps:
             return None
+        capabilities = candidate.get("required_capabilities", ())
+        if not isinstance(capabilities, (list, tuple)):
+            raise WorkflowValidationError("Spec Kit capabilities must be a list")
         metadata = candidate.get("metadata", {})
         if not isinstance(metadata, Mapping):
             metadata = {}
         return WorkflowDefinition(
-            workflow_id=str(workflow_id),
-            version=str(candidate.get("version", "1")),
-            kind=str(candidate.get("kind", "standard")),
-            steps=tuple(str(step) for step in steps),
-            required_capabilities=tuple(str(value) for value in candidate.get("required_capabilities", ())),
+            workflow_id=workflow_id,
+            version=candidate.get("version", "1"),
+            kind=candidate.get("kind", "standard"),
+            steps=tuple(steps),
+            required_capabilities=tuple(capabilities),
             metadata={**dict(metadata), "source": "spec-kit"},
-            spec_kit=str(candidate.get("spec_kit", "workflow")),
+            spec_kit=candidate.get("spec_kit", "workflow"),
         )
 
 
