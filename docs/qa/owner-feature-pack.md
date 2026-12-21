@@ -1,0 +1,81 @@
+# Paket uji fitur pemilik Mandor (#134)
+
+Jalankan satu paket **fixture sintetis**, bukan uji provider nyata atau
+persetujuan rilis. Ini mengumpulkan jalur existing dari #108/#109 dan #119–#128,
+tidak membuat skenario fitur baru. Gunakan checkout bersih dan Python 3.11+.
+Untuk seluruh paket (termasuk browser), siapkan Git, Node **24** dan Chromium
+Playwright. CI membuktikan jalur berikut pada Ubuntu; paket yang sama dapat
+dicoba pada komputer lokal dengan alat yang sesuai.
+
+```sh
+python -m pip install -e ".[dev]" playwright==1.56.0
+python -m playwright install chromium
+python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
+```
+
+Di runner Linux yang belum punya paket sistem Chromium, instal via
+`python -m playwright install --with-deps chromium`. Pemasangan tool dan
+langkah **build preview** memakai registry dependensi; fitur yang diuji tidak
+mengakses provider atau jaringan luar. Browser membuka aset melalui
+loopback saja. Tidak perlu credential provider atau akun Mandor.
+
+Pilihan contoh untuk tes yang tidak memerlukan browser:
+
+```sh
+python tools/run_owner_feature_tests.py --feature queue --feature quota --report ../mandor-queue-quota.json
+```
+
+Tanpa `--feature`, seluruh grup fixture terdaftar dijalankan. Tulis ke nama
+laporan baru atau hilangkan `--report` untuk JSON di stdout. CLI mencatat
+`run_id` lokal, SHA lengkap commit, jumlah kasus dan status tiap grup.
+`passed` menyatakan tes/witness yang ditetapkan ada dan lulus.
+`failed` berarti tes/launcher/evidence hilang, gagal atau melewati batas waktu.
+`skipped` berarti grup tidak dipilih atau setup gagal sebelum grup jalan;
+setup gagal tetap exit nonzero. Exit 0 berarti *grup terpilih* lulus, bukan
+semua fitur Mandor, bukan staging, dan bukan GO. Pernyataan
+`implemented_fixture_pack_complete` hanya true bila seluruh grup terdaftar
+lulus dalam satu run; daftar `pending` tetap pending.
+
+Runner membaca tracked Git HEAD ke direktori sementara, tidak memodifikasi
+checkout. Setiap suite kecil punya batas waktu dan bukti yang diperiksa;
+kode 0 saja tidak cukup jika tes wajib tidak ikut berjalan atau laporan kosong.
+Preview memakai builder dan launcher #109 yang sudah ada, termasuk verifikasi
+manifes SHA, Chromium desktop/narrow, dan penolakan bundle rusak. Semua
+database, bundle/screenshot sementara dan fake data dibersihkan ketika komando
+selesai. Ctrl+C menghentikan paket; tidak meninggalkan server preview. Untuk
+membuka preview manual gunakan [panduan UI pemilik](../owner-preview.md), bukan
+paket agregat ini.
+
+## Matriks fitur dan batas
+
+| Grup | Fitur / issue | Bukti fixture yang dijalankan sekarang | Apa yang masih belum dibuktikan |
+| --- | --- | --- | --- |
+| `preview` | ReUI operator #27/#72, paket owner #109 | Build terpin, launcher loopback dan smoke browser plus model baca UI | Perangkat fisik, role/akses live, visual sign-off staging |
+| `owner-e2e` | Alur Mandor dasar #7, owner pack #108 | CLI E2E existing: task → run → artifact → review → simulated local/fake publish; recovery dan kasus ditolak | Perilaku provider/publish **nyata**; fixture hanya menulis fake state disposable |
+| `queue` | Scheduler #5, harness #75/#102, klaim #121, scaling #34 | Klaim bounded, fencing/restart, UNKNOWN, bench harness dan evidence sintetis | Throughput dan contention staging, bukan SLA |
+| `quota` | Isolasi #28, persistence #120 | Policy/usage/receipt tahan reopen, penolakan antar proyek dan reservasi concurrent | Role lingkungan nyata, rollout multi-project |
+| `topology` | Batas GitHub fixture #10, topology #29/#119 | Rekonsiliasi/pin topology, drift, partial, rollback sintetis, capability GitHub terekam | Perilaku GitHub live atau akurasi rollback lintas repo; integrasi recorded runner #132 terpisah |
+| `artifacts` | Penyimpanan #32/#71, batch migration #115, review digest #126 | Restore/batch/idempotency fixture dan object-review verified/denied melalui test existing | Endpoint object store, kebijakan retention dan recovery dari storage nyata |
+| `incident` | Tabletop #125 | Recovery/HOLD, kasus gagal/UNKNOWN dan handoff yang terikat bukti sintetis | Latihan pager/rollback staging dan persetujuan operator |
+| `policy` | Bukti fixture #101, simulasi policy #128, parent #30 | Default/manual HOLD, scope/role/drift/capability/expiry/brake, kandidat lengkap tetap HUMAN_REVIEW_ONLY/HOLD | Policy live, canary, enablement, release authority |
+| `runner` | Kontrak #11, wakeup #35, restart pilot #116 | Runner dummy, callback/ack scoped dan replay/reconcile tanpa launch kedua | Akun runner/provider nyata; bukan pilot terintegrasi #132 |
+| `project-restore` | Restore graph #100, project+quota #130 | Restore SQLite disposable, scope/reopen/receipt/quota/provenance dan replay aman | Restore lingkungan nyata dan bukti operator #12/#53 |
+| `operator-readiness` | Dry-run #110, readiness #12/#53, katalog #31 dan observability #33 | CLI operator disposable HOLD, scope-query/failure, katalog/trace/projection fixture | Rehearsal staging, SLO, rotasi key, informasi observability nyata dan sign-off |
+
+#130 tersedia setelah [CI exact main 1911a09](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50864627392);
+wrapper hanya memakai tes existing. **#132 pending** sampai ada bukti untuk
+commit exact main; runner standalone dan GitHub recorded terpisah tidak
+dihitung sebagai lulusnya pilot gabungan. Paket CI **Owner feature test pack**
+menyimpan laporan JSON, bukan kredensial, raw log atau artefak produksi.
+
+## Prasyarat yang tidak dapat digantikan
+
+| Gate | Status di laporan ini |
+| --- | --- |
+| #12/#53 staging | **Pending**: target staging terotorisasi, runtime/commit yang dicatat, rehearsal backup/restore dan rotasi referensi, contention/SLO/retention dengan evidence, dan sign-off operator. |
+| #13 provider nyata | **Pending**: sandbox dan provider yang dipilih pemilik, akses sandbox berizin dan tersimpan di tempat yang benar, gate #12 dan uji/pilot nyata terpisah. Jangan masukkan credential ke fixture. |
+| #27/#28/#29/#30/#32/#34 rollout | **Pending**: bukti nyata, review/rollback dan persetujuan terpisah. Paket ini tidak memberi izin merge/publish/deploy dan tidak mengubah release gate. |
+
+Lihat [roadmap #2](https://github.com/yuyun-codeup/mandor-staging/issues/2)
+untuk cakupan keseluruhan. Paket menguji bagian sintetis yang sudah memiliki
+jalur executable; bukan klaim semua issue #2 selesai.

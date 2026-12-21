@@ -1,0 +1,64 @@
+name: Owner feature test pack
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor_lab/**"
+      - "tests/**"
+      - "tools/**"
+      - "ui/dashboard/reui-preview/**"
+      - "docs/qa/owner-feature-pack.md"
+      - ".github/workflows/owner-feature-pack.yml"
+      - "pyproject.toml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor_lab/**"
+      - "tests/**"
+      - "tools/**"
+      - "ui/dashboard/reui-preview/**"
+      - "docs/qa/owner-feature-pack.md"
+      - ".github/workflows/owner-feature-pack.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ui/dashboard/reui-preview/package-lock.json
+      - name: Install local test prerequisites
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/mandor-browser
+        run: |
+          python -m pip install -e ".[dev]" playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Run the exact documented owner command
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/mandor-browser
+        run: |
+          test -z "$(git status --porcelain)"
+          python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
+          test -z "$(git status --porcelain)"
+      - name: Attach bounded summary and exact fixture scope
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mandor-owner-feature-pack-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mandor-feature-report.json
+          retention-days: 14
+          if-no-files-found: warn
