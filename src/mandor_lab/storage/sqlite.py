@@ -590,6 +590,7 @@ class SQLiteStore:
         *,
         project_id: str | None = None,
         now: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> int:
         """Apply an update only when both version and fencing token are current."""
 
@@ -604,6 +605,7 @@ class SQLiteStore:
             fencing_token=fencing_token,
             error_code=ErrorCode.LEASE_LOST,
             lease_check_at=now,
+            before_write=before_write,
         )
 
     def _compare_and_set(
@@ -617,6 +619,7 @@ class SQLiteStore:
         fencing_token: int | None,
         error_code: ErrorCode,
         lease_check_at: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> int:
         key = _TABLE_PRIMARY_KEYS.get(table)
         allowed = _ALLOWED_UPDATE_COLUMNS.get(table)
@@ -644,6 +647,8 @@ class SQLiteStore:
             f"WHERE {' AND '.join(predicates)}"
         )
         with self.transaction(immediate=True) as connection:
+            if before_write is not None:
+                before_write(connection)
             if fencing_token is not None:
                 fenced_row = connection.execute(
                     f"SELECT project_id, lease_id FROM {table} WHERE {key} = ?",

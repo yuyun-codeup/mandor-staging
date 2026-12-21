@@ -9,7 +9,13 @@ from enum import StrEnum
 
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.domain.states import AttemptState
-from mandor_lab.scheduler import FakeDispatcher, ScheduledAttempt, Scheduler
+from mandor_lab.scheduler import (
+    ExternalObservation,
+    FakeDispatcher,
+    LaunchReceipt,
+    ScheduledAttempt,
+    Scheduler,
+)
 from mandor_lab.storage.sqlite import SQLiteStore
 
 _MAX_BATCH = 32
@@ -52,6 +58,25 @@ class DispatchAck:
     job_id: str
     state: str
     replayed: bool
+
+
+class _ProjectFakeDispatcher:
+    """Match the scheduler's project-scoped idempotency at the fake boundary."""
+
+    def __init__(self, project_id: str, dispatcher: FakeDispatcher) -> None:
+        self.project_id = project_id
+        self.dispatcher = dispatcher
+
+    def _key(self, key: str) -> str:
+        return f"{len(self.project_id)}:{self.project_id}:{key}"
+
+    def launch(self, *, idempotency_key: str, attempt_id: str, runner_id: str) -> LaunchReceipt:
+        return self.dispatcher.launch(
+            idempotency_key=self._key(idempotency_key), attempt_id=attempt_id, runner_id=runner_id,
+        )
+
+    def observe(self, *, idempotency_key: str) -> ExternalObservation | None:
+        return self.dispatcher.observe(idempotency_key=self._key(idempotency_key))
 
 
 class SQLiteDispatchQueue:
@@ -160,10 +185,18 @@ class SQLiteDispatchQueue:
             action = _action(attempt, row["job_state"])
             if attempt is AttemptState.PENDING or attempt in _RECONCILE:
                 self._recover_attempt_lease(connection, claim, now)
+        def require_current_claim(connection: sqlite3.Connection) -> None:
+            self._require(connection, claim, datetime.now(UTC))
+
+        project_fake = _ProjectFakeDispatcher(self.project_id, dispatcher)
         if action is DispatchAction.RECONCILE:
-            return self.scheduler.reconcile_attempt(claim.attempt_id, dispatcher)
+            return self.scheduler.reconcile_attempt(
+                claim.attempt_id, project_fake, before_write=require_current_claim,
+            )
         if action is DispatchAction.DISPATCH:
-            return self.scheduler.dispatch_attempt(claim.attempt_id, dispatcher)
+            return self.scheduler.dispatch_attempt(
+                claim.attempt_id, project_fake, before_write=require_current_claim,
+            )
         return attempt
 
     def acknowledge(self, claim: DispatchClaim, *, idempotency_key: str, now: datetime) -> DispatchAck:

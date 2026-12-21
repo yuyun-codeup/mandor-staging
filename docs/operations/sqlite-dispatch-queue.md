@@ -27,7 +27,7 @@ CI repo menjalankan tes ini bersama regresi lain.
 | Tugas sudah jatuh tempo atau terikat waktu yang sama | Klaim maksimal 32 per panggilan, urutan waktu lalu ID; jadwal sub-milidetik tidak diambil lebih awal. Proyek lain, jenis lain, serta klaim aktif tidak ikut. Dua koneksi yang bersaing tidak mengambil job yang sama. |
 | Enqueue/ack yang dikirim ulang | Enqueue memakai transaksi Scheduler untuk attempt/job/outbox yang sama. Identitas operasi berbeda atau jadwal eksplisit berubah ditolak. Ack menyimpan hasil sekali per kunci dan telah diverifikasi terhadap lease saat replay; tidak menggandakan transisi atau bukti. |
 | Koneksi ditutup sebelum ada progress berikutnya | Worker kedua dapat mengambil job setelah lease job kedaluwarsa. Fence meningkat, sedangkan ack lama, owner/proyek/lease/attempt salah, dan ack setelah kedaluwarsa ditolak. |
-| Launch fake diterima tetapi balasan hilang | Job UNKNOWN diambil kembali sebagai reconcile-only. Jika observasi masih hilang, job tetap menunggu; jika tersedia, status mengikuti hasil observasi. Tidak ada launch kedua. |
+| Launch fake diterima tetapi balasan hilang | Job UNKNOWN diambil kembali sebagai reconcile-only. Jika observasi masih hilang, job tetap menunggu; jika tersedia, status mengikuti hasil observasi. Tidak ada launch kedua dan proyek lain tidak berbagi bukti fake. |
 
 ## Cara kerja dan batas
 
@@ -37,7 +37,8 @@ Sewaktu klaim, transaksi SQLite memakai `BEGIN IMMEDIATE`; tabel jobs menyimpan
 lease/fence khusus job. Claim job tidak menimpa lease attempt yang masih aktif.
 Sebelum memproses fixture, worker dengan klaim job yang masih sah boleh
 memulihkan lease attempt yang sudah kedaluwarsa dengan fence baru, tanpa
-mengubah state UNKNOWN menjadi pending. Tidak ada ack yang dianggap sukses setelah fence atau
+mengubah state UNKNOWN menjadi pending. Fence job diperiksa lagi dalam transaksi
+transisi Scheduler sebelum fake launch. Tidak ada ack yang dianggap sukses setelah fence atau
 scope tidak berlaku; lease tetap hidup selama jendela replay. Job retry dapat
 diklaim kembali setelah jendela itu berakhir. Batas 32 adalah batas batch
 fungsional, bukan pengukuran kapasitas atau SLA. Pengukuran SQLite dan

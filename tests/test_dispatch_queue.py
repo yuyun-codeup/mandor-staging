@@ -201,7 +201,7 @@ def test_reclaimed_unknown_dispatch_observes_only_even_when_result_missing(tmp_p
         third_at = second_at + first_ttl
         third = local.claim(limit=1, now=third_at, ttl=TTL)[0]
         dispatcher.observation_available = True
-        dispatcher.set_status("enqueue-ambiguous", LaunchStatus.SUCCEEDED)
+        dispatcher.set_status(next(iter(dispatcher.launches)), LaunchStatus.SUCCEEDED)
         assert local.perform_fake(third, dispatcher) is AttemptState.SUCCEEDED
         receipt = local.acknowledge(third, idempotency_key="observe-found", now=third_at)
         assert receipt.state == "succeeded"
@@ -209,3 +209,71 @@ def test_reclaimed_unknown_dispatch_observes_only_even_when_result_missing(tmp_p
         assert attempt["state"] == "succeeded" and attempt["fencing_token"] == 2
         assert dispatcher.launch_calls == 1 and dispatcher.observe_calls == 2
         assert not local.claim(limit=1, now=third_at + TTL, ttl=TTL)
+
+
+def test_reclaimed_pending_dispatch_recovers_expired_attempt_before_success(tmp_path):
+    path = tmp_path / "expired-attempt.sqlite"
+    now = datetime.now(UTC)
+    with SQLiteStore.open(path) as store:
+        store.create_project("sample", "Fixture")
+        provision(store, "sample", "expired")
+        local = queue(store)
+        past = now - timedelta(minutes=6)
+        enqueued = enqueue(local, "expired", past)
+        first = local.claim(limit=1, now=past, ttl=TTL)[0]
+    dispatcher = CountingDispatcher()
+    with SQLiteStore.open(path) as store:
+        retry = queue(store, owner="worker-b")
+        replacement = retry.claim(limit=1, now=now, ttl=TTL)[0]
+        assert replacement.fence == first.fence + 1
+        assert retry.perform_fake(replacement, dispatcher) is AttemptState.DISPATCHED
+        assert retry.acknowledge(replacement, idempotency_key="ack", now=now).state == "dispatched"
+        attempt = store.fetch_one("attempts", enqueued.attempt_id)
+        assert attempt["fencing_token"] == 2 and dispatcher.launch_calls == 1
+
+
+def test_job_fence_rollover_between_prepare_and_dispatch_never_launches(tmp_path, monkeypatch):
+    path = tmp_path / "rollover.sqlite"
+    now = datetime.now(UTC)
+    with SQLiteStore.open(path) as store, SQLiteStore.open(path) as second:
+        store.create_project("sample", "Fixture")
+        provision(store, "sample", "race")
+        local, replacement = queue(store), queue(second, owner="worker-b")
+        scheduled = enqueue(local, "race", now)
+        first = local.claim(limit=1, now=now, ttl=TTL)[0]
+        original_write = local.scheduler._set_attempt_state
+        new_claims = []
+
+        def roll_before_write(row, target, **kwargs):
+            assert target is AttemptState.DISPATCHING
+            new_claims.extend(replacement.claim(limit=1, now=now + TTL, ttl=TTL))
+            return original_write(row, target, **kwargs)
+
+        monkeypatch.setattr(local.scheduler, "_set_attempt_state", roll_before_write)
+        dispatcher = CountingDispatcher()
+        with pytest.raises(DomainError) as stale:
+            local.perform_fake(first, dispatcher)
+        assert stale.value.code is ErrorCode.LEASE_LOST
+        assert store.fetch_one("attempts", scheduled.attempt_id)["state"] == "pending"
+        assert len(new_claims) == 1 and dispatcher.launch_calls == 0
+        assert replacement.perform_fake(new_claims[0], dispatcher) is AttemptState.DISPATCHED
+        assert dispatcher.launch_calls == 1
+
+
+def test_shared_fake_uses_distinct_keys_for_the_same_key_in_two_projects():
+    now = datetime.now(UTC)
+    dispatcher = CountingDispatcher()
+    dispatcher.fail_after_accept = True
+    with SQLiteStore.open() as one:
+        for project in ("sample", "other"):
+            one.create_project(project, project)
+            provision(one, project, project)
+            local = queue(one, project)
+            enqueue(local, project, now, idempotency_key="same-retry-key")
+            claim = local.claim(limit=1, now=now, ttl=TTL)[0]
+            assert local.perform_fake(claim, dispatcher) is AttemptState.UNKNOWN
+            assert local.acknowledge(claim, idempotency_key="ack", now=now).state == "unknown"
+        assert {result.external_handle for result in dispatcher.launches.values()} == {
+            "fake:attempt-sample", "fake:attempt-other",
+        }
+        assert dispatcher.launch_calls == 2

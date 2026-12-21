@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -359,6 +360,7 @@ class Scheduler:
         dispatcher: Dispatcher,
         *,
         now: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> AttemptState:
         """Dispatch once, with the external call strictly outside DB transactions."""
 
@@ -376,18 +378,18 @@ class Scheduler:
         }:
             return state
         if state is AttemptState.RECONCILING or state is AttemptState.UNKNOWN:
-            return self.reconcile_attempt(attempt_id, dispatcher, now=now)
+            return self.reconcile_attempt(attempt_id, dispatcher, now=now, before_write=before_write)
         if state is AttemptState.DISPATCHING:
             if row["external_handle"]:
                 return state
-            self._set_attempt_state(row, AttemptState.UNKNOWN)
+            self._set_attempt_state(row, AttemptState.UNKNOWN, before_write=before_write)
             return AttemptState.UNKNOWN
         if state is not AttemptState.PENDING:
             raise DomainError(ErrorCode.INVALID_TRANSITION, f"Cannot dispatch from {state.value}")
 
-        row = self.store.fetch_one("attempts", attempt_id)
-        assert row is not None
-        self._set_attempt_state(row, AttemptState.DISPATCHING)
+        # Use the verified PENDING row. A racing version change must fail CAS,
+        # never silently become a no-op that still invokes launch.
+        self._set_attempt_state(row, AttemptState.DISPATCHING, before_write=before_write)
         try:
             receipt = dispatcher.launch(
                 idempotency_key=row["idempotency_key"],
@@ -400,20 +402,23 @@ class Scheduler:
             if latest is None:
                 raise
             if disposition is FailureDisposition.RECONCILE:
-                self._set_attempt_state(latest, AttemptState.UNKNOWN)
+                self._set_attempt_state(latest, AttemptState.UNKNOWN, before_write=before_write)
                 return AttemptState.UNKNOWN
             if disposition is FailureDisposition.RETRY:
-                self._set_attempt_state(latest, AttemptState.PENDING)
+                self._set_attempt_state(latest, AttemptState.PENDING, before_write=before_write)
                 return AttemptState.PENDING
-            self._set_attempt_state(latest, AttemptState.FAILED)
+            self._set_attempt_state(latest, AttemptState.FAILED, before_write=before_write)
             self._dead_letter(latest, str(error))
             return AttemptState.FAILED
 
         latest = self.store.fetch_one("attempts", attempt_id)
         if latest is None:
             raise DomainError(ErrorCode.NOT_FOUND, "Attempt disappeared during dispatch")
-        self._set_attempt_state(latest, AttemptState.DISPATCHED, external_handle=receipt.external_handle)
-        self._set_job_state(f"dispatch:{attempt_id}", "dispatched")
+        self._set_attempt_state(
+            latest, AttemptState.DISPATCHED, external_handle=receipt.external_handle, before_write=before_write,
+        )
+        if before_write is None:
+            self._set_job_state(f"dispatch:{attempt_id}", "dispatched")
         return AttemptState.DISPATCHED
 
     def reconcile_attempt(
@@ -422,6 +427,7 @@ class Scheduler:
         dispatcher: Dispatcher,
         *,
         now: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> AttemptState:
         """Reconcile an UNKNOWN launch by idempotency key without launching again."""
 
@@ -430,12 +436,12 @@ class Scheduler:
             raise DomainError(ErrorCode.NOT_FOUND, "Attempt does not exist")
         state = AttemptState(row["state"])
         if state is AttemptState.DISPATCHING and not row["external_handle"]:
-            self._set_attempt_state(row, AttemptState.UNKNOWN)
+            self._set_attempt_state(row, AttemptState.UNKNOWN, before_write=before_write)
             row = self.store.fetch_one("attempts", attempt_id)
             assert row is not None
             state = AttemptState.UNKNOWN
         if state is AttemptState.UNKNOWN:
-            self._set_attempt_state(row, AttemptState.RECONCILING)
+            self._set_attempt_state(row, AttemptState.RECONCILING, before_write=before_write)
             row = self.store.fetch_one("attempts", attempt_id)
             assert row is not None
         elif state is not AttemptState.RECONCILING:
@@ -456,8 +462,10 @@ class Scheduler:
             return target
         latest = self.store.fetch_one("attempts", attempt_id)
         assert latest is not None
-        self._set_attempt_state(latest, target, external_handle=observation.external_handle)
-        if target in {
+        self._set_attempt_state(
+            latest, target, external_handle=observation.external_handle, before_write=before_write,
+        )
+        if before_write is None and target in {
             AttemptState.DISPATCHED,
             AttemptState.RUNNING,
             AttemptState.SUCCEEDED,
@@ -735,7 +743,10 @@ class Scheduler:
             )
         return recovery_id
 
-    def _set_attempt_state(self, row: sqlite3.Row, target: AttemptState, **updates: str) -> int:
+    def _set_attempt_state(
+        self, row: sqlite3.Row, target: AttemptState, *,
+        before_write: Callable[[sqlite3.Connection], None] | None = None, **updates: str,
+    ) -> int:
         current = AttemptState(row["state"])
         if current is target:
             return int(row["version"])
@@ -748,6 +759,7 @@ class Scheduler:
             int(row["fencing_token"]),
             fields,
             project_id=row["project_id"],
+            before_write=before_write,
         )
 
     def _set_job_state(self, job_id: str, state: str) -> None:
