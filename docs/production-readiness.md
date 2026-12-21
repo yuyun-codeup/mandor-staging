@@ -91,6 +91,8 @@ tidak aman, drill berhenti dan readiness tetap false.
 
 ## Rollback dan release checklist
 
+Sebelum berganti operator atau memutuskan promosi, isi [formulir serah terima rilis dan keputusan GO / NO-GO](operations/release-decision-record.md) di catatan perubahan terbatas. Gunakan checklist berikut sebagai prosedur, bukan sebagai bukti bahwa rilis sudah disetujui.
+
 1. Freeze claims baru dan publish/merge side effects.
 2. Catat current commit, config revision, schema version, queue/outbox/recovery
    counts, audit fingerprint, dan backup manifest.
