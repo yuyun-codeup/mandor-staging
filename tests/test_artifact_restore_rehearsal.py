@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -89,3 +90,44 @@ def test_restore_verifies_metadata_and_actual_payload(fixture_source):
     with pytest.raises(ArtifactIntegrityError, match="content"):
         rehearse_restore("project-a", fake, entry)
     assert source.get_bytes(entry.artifact) == payload
+
+
+def test_restore_respects_project_specific_hold_and_tombstone(fixture_source):
+    source, held, payload = fixture_source
+    peer = replace(held, project_id="project-b")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    expires = now + timedelta(days=1)
+    fake = FakeObjectStorage(clock=lambda: now)
+    ref = held.artifact
+    for entry in (held, peer):
+        fake.put(
+            entry.project_id,
+            payload,
+            expected_digest=ref.digest,
+            content_type=ref.media_type,
+            metadata={
+                "classification": ref.classification,
+                "producer_attempt_id": ref.producer_attempt_id,
+            },
+            retention_until=expires,
+            hold=entry == held,
+        )
+        assert rehearse_restore(entry.project_id, fake, entry) == entry
+
+    now = expires
+    purged = fake.purge_expired()
+    assert [(handle.project_id, handle.digest) for handle in purged] == [
+        (peer.project_id, ref.digest)
+    ]
+    with pytest.raises(ArtifactNotFound):
+        rehearse_restore(peer.project_id, fake, peer)
+    assert rehearse_restore(held.project_id, fake, held) == held
+    retained = fake.head(held.project_id, ref.digest)
+    assert retained.hold and retained.retention_until == expires
+
+    fake.set_hold(held.project_id, ref.digest, False)
+    assert [handle.project_id for handle in fake.purge_expired()] == [held.project_id]
+    with pytest.raises(ArtifactNotFound):
+        rehearse_restore(held.project_id, fake, held)
+    assert source.get_bytes(ref) == payload
+    assert source.get_metadata(ref) == ref
