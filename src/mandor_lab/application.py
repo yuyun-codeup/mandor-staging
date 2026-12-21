@@ -9,6 +9,7 @@ from typing import Any
 from mandor_lab.config import ConfigRegistry
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.observability.read_model import OperatorReadModel
+from mandor_lab.project_access import AccessDeniedError, LocalProjectQuotaView
 from mandor_lab.readiness import (
     CheckResult,
     ReadinessEvaluator,
@@ -49,6 +50,7 @@ class ApplicationBoundary:
         | Mapping[str, ReadinessInput]
         | None = None,
         liveness_probe: Callable[[], bool] | None = None,
+        project_quota_view: LocalProjectQuotaView | None = None,
     ) -> None:
         self.store = store
         self.config_registry = config_registry or ConfigRegistry()
@@ -56,6 +58,7 @@ class ApplicationBoundary:
         self.read_model = read_model or OperatorReadModel(store._connection)
         self.readiness_evidence = readiness_evidence
         self.liveness_probe = liveness_probe
+        self.project_quota_view = project_quota_view
         self.readiness_evaluator = ReadinessEvaluator()
 
     def handle(self, request: CommandRequest | QueryRequest) -> ResponseEnvelope:
@@ -258,6 +261,18 @@ class ApplicationBoundary:
             if not isinstance(project_id, str) or not project_id.strip():
                 raise ValueError("project_id must be a non-empty string")
             return self._read_readiness(project_id)
+        if name == "project_quota_audit":
+            if self.project_quota_view is None:
+                raise DomainError(ErrorCode.FORBIDDEN, "Quota audit unavailable")
+            project = _required(payload, "project_id")
+            if not isinstance(project, str) or not project.strip():
+                raise ValueError("project_id must be a non-empty string")
+            project = project.strip()
+            try:
+                remaining = self.project_quota_view.remaining(project)
+            except AccessDeniedError as error:
+                raise DomainError(ErrorCode.FORBIDDEN, "Quota audit unavailable") from error
+            return {"project_id": project, "remaining": remaining}
         if name == "metrics":
             return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
         query_map = {
