@@ -1,3 +1,5 @@
+import auditFixture from "./audit-fixture.v1.json";
+
 export const fixtureStates = {
   ready: { label: "Ready", title: "Snapshot ready", note: "Showing the synthetic project snapshot.", variant: "success", showRows: true },
   stale: { label: "Stale", title: "Stale snapshot", note: "Last synthetic update was 30 minutes ago.", variant: "warning", showRows: true },
@@ -64,7 +66,10 @@ const currentDeliveries: readonly FixtureDelivery[] = [
   { eventId: "evt_040", channel: "Notification", status: "pending", attempts: 0 },
 ];
 
+type AuditRow = Readonly<{ audit_id: string; action: string; occurred_at: string }>;
+
 type FixtureSnapshot = {
+  readonly auditRows: readonly AuditRow[];
   readonly runs: ReadonlyArray<(typeof runs)[number]>;
   readonly tasks: readonly Task[];
   readonly events: readonly FixtureEvent[];
@@ -73,6 +78,7 @@ type FixtureSnapshot = {
 
 const completedEvent = { kind: "run.completed", id: "evt_041", runId: "run_024" } as const;
 const healthy: FixtureSnapshot = {
+  auditRows: auditFixture.items,
   runs: runs.filter((run) => run.status !== "UNKNOWN"),
   tasks,
   events: [completedEvent],
@@ -80,6 +86,7 @@ const healthy: FixtureSnapshot = {
 };
 
 const incident: FixtureSnapshot = {
+  auditRows: auditFixture.items,
   runs,
   deliveries: [
     ...currentDeliveries,

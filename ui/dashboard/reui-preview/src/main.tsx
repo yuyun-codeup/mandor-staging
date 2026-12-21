@@ -178,6 +178,21 @@ function App() {
             </table>}
           </section>
 
+          <section className="panel run-panel" aria-labelledby="audit-heading">
+            <h2 id="audit-heading">Project audit</h2>
+            <p className="muted">Synthetic records from the project-scoped read model (UTC).</p>
+            <table>
+              <caption className="sr-only">Synthetic project audit timeline</caption>
+              <thead><tr><th scope="col">Record</th><th scope="col">Action</th><th scope="col">UTC</th></tr></thead>
+              <tbody>{snapshot.auditRows.map((record) => (
+                <tr key={record.audit_id}>
+                  <td>{record.audit_id}</td><td>{record.action}</td>
+                  <td><time dateTime={record.occurred_at}>{record.occurred_at.slice(11, 19)}</time></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </section>
+
           <section className="panel" aria-labelledby="tasks-heading">
             <div className="fixtures">
               <h2 id="tasks-heading">Project tasks</h2>
