@@ -74,3 +74,14 @@ Proyeksi hanya menerima baris audit proyek sintetis yang ditetapkan. Kegagalan
 query atau scope yang tidak cocok menghentikan ekspor tanpa snapshot parsial.
 Browser tetap memakai JSON saat build; tidak ada endpoint staging atau klaim
 autentikasi produksi. Filter dan paginasi tetap bekerja pada snapshot tersebut.
+
+## Daftar run dari query lokal
+
+Panel **Project runs** memakai `src/runs.v1.json`. Jalankan
+`python tools/dashboard_runs_fixture.py` untuk membuat ulang snapshot dari SQLite
+in-memory. Generator hanya membaca `run_id`, `workflow_id`, dan `state` melalui
+query `runs` setelah mengaktifkan mode baca-saja. Baris diurutkan menurut ID,
+bukan waktu. Query yang gagal, salah proyek, atau melebihi batas 16 run ditolak.
+Status run bersumber dari enum run; insiden pada attempt tidak mengubah status
+run menjadi UNKNOWN. Waktu mulai, ID attempt, dan relasi task di panel detail
+adalah konteks sintetis UI terpisah, bukan keluaran query tersebut.
