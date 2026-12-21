@@ -1,7 +1,11 @@
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "ui/dashboard/reui-preview/src/audit-fixture.v1.json"
@@ -19,3 +23,29 @@ def test_preview_fixture_matches_canonical_project_audit_projection():
         "audit_001", "audit_002", "audit_003", "audit_004",
     ]
     assert all(set(row) == {"audit_id", "action", "occurred_at"} for row in data["items"])
+
+
+def test_invalid_preview_scope_stops_before_transport():
+    read = runpy.run_path(str(ROOT / "tools/dashboard_audit_fixture.py"))["read_preview_audit"]
+    transport = Mock()
+    for project in ("", " ", "preview-other"):
+        with pytest.raises(ValueError, match="invalid fixture scope"):
+            read(transport, project)
+    transport.handle.assert_not_called()
+
+
+def test_fixture_query_failure_or_mixed_scope_does_not_emit_partial_data():
+    read = runpy.run_path(str(ROOT / "tools/dashboard_audit_fixture.py"))["read_preview_audit"]
+    transport = Mock()
+    transport.handle.return_value = {"ok": False, "error": {"code": "forbidden"}}
+    with pytest.raises(RuntimeError, match="fixture audit query unavailable"):
+        read(transport, "preview-local")
+    transport.handle.return_value = {
+        "ok": True,
+        "data": {"items": [{"kind": "audit", "project_id": "preview-other", "values": {}}]},
+    }
+    with pytest.raises(ValueError, match="unexpected fixture audit row"):
+        read(transport, "preview-local")
+    transport.handle.assert_called_with({
+        "kind": "query", "name": "audit", "payload": {"project_id": "preview-local", "limit": 10},
+    })

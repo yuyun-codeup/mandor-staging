@@ -67,3 +67,10 @@ menjadi halaman dua baris dalam urutan model. Perubahan filter atau state
 mengatur ulang halaman. Paginasi hanya mencakup snapshot fixture yang tersedia,
 bukan klaim paginasi database produksi. Saat akses ditolak, tabel dan kontrol
 tidak dirender. CI Chromium memeriksa perpindahan halaman dan reset tersebut.
+
+Generator audit mengisi basis data sementara, mengaktifkan mode baca-saja SQLite,
+lalu meminta query `audit` lewat `LocalTransport` dan `ApplicationBoundary`.
+Proyeksi hanya menerima baris audit proyek sintetis yang ditetapkan. Kegagalan
+query atau scope yang tidak cocok menghentikan ekspor tanpa snapshot parsial.
+Browser tetap memakai JSON saat build; tidak ada endpoint staging atau klaim
+autentikasi produksi. Filter dan paginasi tetap bekerja pada snapshot tersebut.

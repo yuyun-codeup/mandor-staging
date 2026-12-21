@@ -3,15 +3,38 @@
 import json
 from datetime import UTC, datetime
 
+from mandor_lab.application import ApplicationBoundary
 from mandor_lab.observability.audit import AuditLog
-from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.storage.sqlite import SQLiteStore
+from mandor_lab.transport.local import LocalTransport
+
+PREVIEW_PROJECT = "preview-local"
+PUBLIC_FIELDS = ("audit_id", "action", "occurred_at")
+
+
+def read_preview_audit(transport: LocalTransport, project: str) -> dict:
+    """Read one fixed synthetic scope. Never serialize the transport envelope."""
+    if project != PREVIEW_PROJECT:
+        raise ValueError("invalid fixture scope")
+    response = transport.handle({
+        "kind": "query",
+        "name": "audit",
+        "payload": {"project_id": project, "limit": 10},
+    })
+    if not response["ok"]:
+        raise RuntimeError("fixture audit query unavailable")
+    items = []
+    for row in response["data"]["items"]:
+        if row["kind"] != "audit" or row["project_id"] != project:
+            raise ValueError("unexpected fixture audit row")
+        items.append({key: row["values"][key] for key in PUBLIC_FIELDS})
+    return {"schema_version": 1, "items": items}
 
 
 def build_fixture() -> dict:
     store = SQLiteStore.open(":memory:")
     try:
-        project = "preview-local"
+        project = PREVIEW_PROJECT
         other = "preview-other"
         for key in (project, other):
             store.create_project(key, "Synthetic project")
@@ -29,13 +52,9 @@ def build_fixture() -> dict:
                     actor_id="fixture-actor", payload={"note": "not for the dashboard"},
                     occurred_at=datetime(2026, 1, 15, 10, minute, tzinfo=UTC),
                 )
-            rows = OperatorReadModel(connection).list_audit(project, limit=10)
-            fields = ("audit_id", "action", "occurred_at")
-            items = []
-            for row in rows:
-                values = row.safe_dict()["values"]
-                items.append({name: values[name] for name in fields})
-            return {"schema_version": 1, "items": items}
+        connection.execute("PRAGMA query_only = ON")
+        transport = LocalTransport(ApplicationBoundary(store=store))
+        return read_preview_audit(transport, project)
     finally:
         store.close()
 
