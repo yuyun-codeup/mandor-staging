@@ -3,6 +3,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -48,7 +49,9 @@ def test_disposable_files_are_removed_after_success(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
-def _slow_fixture(sender, directory, settings, deadline):
+def _slow_fixture(directory, settings, deadline):
+    (Path(directory) / "unfinished-work.sqlite").write_bytes(b"disposable unfinished state")
+    (Path(directory) / "report.json.partial").write_text('{"incomplete":')
     time.sleep(15)
 
 
@@ -111,3 +114,17 @@ def test_explicit_retry_records_only_busy_locks():
     with pytest.raises(sqlite3.OperationalError, match="synthetic I/O case"):
         driver._cycle(other_failure, timing, time.monotonic() + 3)
     assert timing.busy == timing.retried == 1
+
+
+def _broken_report(directory, settings, deadline):
+    payload = b'{"incomplete":' if settings.counts == (1,) else b" " * (driver._MAX_REPORT_BYTES + 1)
+    (Path(directory) / "report.json").write_bytes(payload)
+
+
+@pytest.mark.parametrize("writer_count", [1, 2])
+def test_partial_or_oversized_report_is_denied_after_exit_and_deleted(tmp_path, monkeypatch, writer_count):
+    monkeypatch.setattr(driver.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(driver, "_isolated_worker", _broken_report)
+    with pytest.raises(driver.RehearsalError, match="^worker_report_unavailable$"):
+        driver.run_contention(driver.ContentionConfig((writer_count,), 1, 10))
+    assert list(tmp_path.iterdir()) == []

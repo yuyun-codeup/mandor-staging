@@ -1,4 +1,9 @@
-# Preview dashboard lokal (#72)
+# Demo dashboard statis lama
+
+Untuk dashboard ReUI Mandor saat ini, buka
+[panduan preview pemilik](../owner-preview.md). Halaman di bawah ini adalah
+demo lama yang dipertahankan untuk kompatibilitas, bukan titik masuk utama
+atau paket uji pemilik.
 
 Dari root repo: `python -m http.server 8000 --bind 127.0.0.1 --directory ui/dashboard`.
 Buka `http://127.0.0.1:8000`. Pilih **View state** untuk menampilkan
@@ -28,8 +33,8 @@ versi tersebut, lalu jalankan
 
 ## Batas ReUI
 
-Shell preview menggunakan HTML, JavaScript, dan CSS lokal dengan nama kelas
-`reui-*`. Nama kelas itu bukan bukti bahwa komponen dari library ReUI yang
-diminta sudah terintegrasi. Verifikasi/adopsi komponen ReUI aktual dan review
-visual terhadap screenshot tetap diperlukan sebelum menyatakan #72 selesai.
-#27 dan gate staging #12 tetap terpisah.
+Demo lama menggunakan HTML, JavaScript, dan CSS lokal dengan nama kelas
+`reui-*`; demo ini bukan implementasi komponen ReUI aktual.
+[Dashboard ReUI saat ini](../../ui/dashboard/reui-preview/README.md) memakai
+komponen ReUI pada jalur fixture yang terverifikasi. #27/#72 selesai hanya
+untuk fixture; rollout dan bukti staging #12/#53 tetap terpisah.

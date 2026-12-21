@@ -12,7 +12,7 @@ Ini menjalankan **1, 2, 4, 8, dan 16 writer nyata** pada masing-masing database 
 python -m mandor_lab.sqlite_contention --writers 8 --operations-per-writer 4 --timeout-seconds 12
 ```
 
-`--writers` opsional (default semua lima window), iterasi per writer 1–16, deadline total 1–20 detik. Mode `--ci` menetapkan dua iterasi per writer dan batas 10 detik, tanpa override. Watchdog induk membatasi umur child process, termasuk setup, pengukuran dan pengumpulan hasil; setelah timeout induk menghentikan child dan membuang direktori fixture. Argumen di luar allowlist ditolak tanpa membaca target. Tidak ada tuning untuk memancing lock atau minimum event lock yang dianggap lulus.
+`--writers` opsional (default semua lima window), iterasi per writer 1–16, deadline total 1–20 detik. Mode `--ci` menetapkan dua iterasi per writer dan batas 10 detik, tanpa override. Watchdog induk membatasi umur child process, termasuk setup, pengukuran dan penulisan hasil. Setelah deadline, induk menghentikan child dengan grace teardown maksimal dua tahap 250 ms, lalu membuang direktori fixture. Induk hanya membaca laporan atomik setelah child berhenti sukses; file reguler wajib berukuran maksimal 64 KiB. Argumen di luar allowlist ditolak tanpa membaca target. Tidak ada tuning untuk memancing lock atau minimum event lock yang dianggap lulus.
 
 ## Yang sebenarnya diukur
 
@@ -24,6 +24,6 @@ python -m mandor_lab.sqlite_contention --writers 8 --operations-per-writer 4 --t
 
 ## Bukti CI
 
-Workflow **Concurrent SQLite writer fixture** menjalankan command yang sama dan mengunggah JSON agregat plus SHA checkout. CI utama ikut menguji penolakan path, cleanup setelah sukses/timeout, batas konfigurasi dan semantik retry. SHA checkout pada PR dapat berupa merge commit sementara. Laporan dijamin lokal (`evidence: "automated-local"`), **bukan** sampel 5 menit staging/prod #12/#53, percobaan migration, atau keputusan PostgreSQL.
+Workflow **Concurrent SQLite writer fixture** menjalankan command yang sama dan mengunggah JSON agregat plus SHA checkout. CI utama ikut menguji penolakan path, cleanup setelah sukses/timeout dengan file parsial, laporan rusak/terlalu besar, batas konfigurasi dan semantik retry. SHA checkout pada PR dapat berupa merge commit sementara. Laporan dijamin lokal (`evidence: "automated-local"`), **bukan** sampel 5 menit staging/prod #12/#53, percobaan migration, atau keputusan PostgreSQL.
 
 Harness serial dan window contoh tetap terpisah, lihat [protokol contention SQLite](sqlite-contention-evidence.md).

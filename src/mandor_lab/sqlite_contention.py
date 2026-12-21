@@ -7,6 +7,7 @@ import json
 import math
 import multiprocessing
 import sqlite3
+import stat
 import sys
 import tempfile
 import time
@@ -14,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from threading import Barrier, get_ident
 
@@ -28,6 +30,8 @@ _MAX_OPERATIONS = 16
 _MAX_SECONDS = 20
 _BUSY_WAIT_MS = 10
 _MAX_RETRIES = 16
+_MAX_REPORT_BYTES = 64 * 1024
+_TEARDOWN_GRACE_SECONDS = 0.25
 _WORK = "fixture-writers"
 _RECOVERY = "fixture-recovery"
 _CLAIM_TTL = timedelta(minutes=1)
@@ -127,8 +131,9 @@ def _timed_writer(store, writer, operations, barrier, now, deadline):
         for round_number in range(operations):
             index = writer * operations + round_number
             barrier.wait(_seconds_left(deadline))
-            original = _cycle(lambda: _enqueue(queue, index, now), timing, deadline)
-            replay = _cycle(lambda: _enqueue(queue, index, now), timing, deadline)
+            enqueue = partial(_enqueue, queue, index, now)
+            original = _cycle(enqueue, timing, deadline)
+            replay = _cycle(enqueue, timing, deadline)
             if original != replay:
                 raise RehearsalError("enqueue_replay_mismatch")
             expected_attempts.append(original.attempt_id)
@@ -273,32 +278,61 @@ def _window(path: Path, writers: int, operations: int, deadline: float) -> dict:
     }
 
 
-def _isolated_worker(sender, root: str, config: ContentionConfig, deadline: float) -> None:
+def _isolated_worker(root: str, config: ContentionConfig, deadline: float) -> None:
     try:
         windows = [
             _window(Path(root) / f"fixture-{count}.sqlite", count, config.operations_per_writer, deadline)
             for count in config.counts
         ]
-        sender.send({
+        report = {
             "schema_version": 1, "evidence": "automated-local", "mode": "concurrent-disposable-sqlite",
             "operations_per_writer": config.operations_per_writer, "timeout_seconds": config.timeout_seconds,
             "passed": all(window["passed"] for window in windows), "windows": windows,
-        })
+        }
     except RehearsalError as error:
-        sender.send({"error": str(error)})
+        report = {"error": str(error)}
     except Exception:  # noqa: BLE001 - paths, payloads, and exception details do not leave the fixture
-        sender.send({"error": "unexpected_local_rehearsal_failure"})
-    finally:
-        sender.close()
+        report = {"error": "unexpected_local_rehearsal_failure"}
+    payload = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
+    if len(payload) > _MAX_REPORT_BYTES:
+        payload = b'{"error":"worker_report_unavailable"}'
+    temporary = Path(root) / "report.json.partial"
+    try:
+        with temporary.open("xb") as destination:
+            destination.write(payload)
+        temporary.replace(Path(root) / "report.json")
+    except OSError:
+        # Missing report is handled by the parent without exposing paths.
+        return
+
+
+def _read_report(directory: str) -> dict:
+    report_path = Path(directory) / "report.json"
+    try:
+        info = report_path.lstat()
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= _MAX_REPORT_BYTES:
+            raise RehearsalError("worker_report_unavailable")
+        with report_path.open("rb") as source:
+            payload = source.read(_MAX_REPORT_BYTES + 1)
+        if len(payload) > _MAX_REPORT_BYTES:
+            raise RehearsalError("worker_report_unavailable")
+        report = json.loads(payload)
+    except (OSError, ValueError):
+        raise RehearsalError("worker_report_unavailable") from None
+    if type(report) is not dict:
+        raise RehearsalError("worker_report_unavailable")
+    return report
 
 
 def _stop(process) -> None:
     if process.is_alive():
         process.terminate()
-        process.join(0.25)
+        process.join(_TEARDOWN_GRACE_SECONDS)
         if process.is_alive():
             process.kill()
-    process.join()
+            process.join(_TEARDOWN_GRACE_SECONDS)
+    if process.is_alive():
+        raise RehearsalError("worker_teardown_incomplete")
 
 
 def run_contention(config: ContentionConfig | None = None) -> dict:
@@ -308,32 +342,23 @@ def run_contention(config: ContentionConfig | None = None) -> dict:
         raise TypeError("expected an exact local contention fixture configuration")
     context = multiprocessing.get_context("spawn")
     with tempfile.TemporaryDirectory(prefix="mandor-sqlite-writers-") as directory:
-        receiver, sender = context.Pipe(duplex=False)
         deadline = time.monotonic() + settings.timeout_seconds
-        process = context.Process(target=_isolated_worker, args=(sender, directory, settings, deadline))
+        process = context.Process(target=_isolated_worker, args=(directory, settings, deadline))
         started = False
         try:
             process.start()
             started = True
-            sender.close()
-            if not receiver.poll(_seconds_left(deadline)):
-                raise RehearsalError("time_budget_exceeded")
-            try:
-                report = receiver.recv()
-            except EOFError:
-                raise RehearsalError("worker_report_unavailable") from None
-            # Allow normal interpreter teardown, bounded by the same deadline.
             process.join(_seconds_left(deadline))
             if process.is_alive():
                 raise RehearsalError("time_budget_exceeded")
-            if "error" in report:
-                raise RehearsalError(report["error"])
             if process.exitcode != 0:
                 raise RehearsalError("worker_report_unavailable")
+            # No reads while the child can write or before the watchdog has joined it.
+            report = _read_report(directory)
+            if "error" in report:
+                raise RehearsalError(report["error"])
             return report
         finally:
-            receiver.close()
-            sender.close()
             if started:
                 _stop(process)
             process.close()
