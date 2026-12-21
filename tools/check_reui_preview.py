@@ -73,7 +73,13 @@ def check_preview(browser, origin, output, name, width, height):
         queue = page.get_by_role("region", name="Queue summary")
         run_detail = page.get_by_role("region", name="Run details")
         outbox = page.get_by_role("region", name="Outbox deliveries")
+        audit = project.get_by_role("region", name="Project audit")
         if visible:
+            expect(audit.locator("tbody tr")).to_have_count(2)
+            expect(audit.locator("tbody tr").first.get_by_role("cell")).to_have_text(
+                ["audit_001", "run.created", "10:00:00"]
+            )
+            expect(audit.get_by_text("audit_outside")).to_have_count(0)
             expect(outbox.locator("tbody tr")).to_have_count(3 if state == "incident" else 2)
             expect(outbox.get_by_text("evt_042", exact=False)).to_have_count(
                 1 if state == "incident" else 0
@@ -126,6 +132,7 @@ def check_preview(browser, origin, output, name, width, height):
                 expect(attention.locator("summary")).to_have_count(0)
                 expect(project.get_by_text("att_019", exact=False)).to_have_count(0)
         else:
+            expect(audit).to_have_count(0)
             expect(project).to_be_empty()
             expect(queue).to_have_count(0)
             expect(run_detail).to_have_count(0)

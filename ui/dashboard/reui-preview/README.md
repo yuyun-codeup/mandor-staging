@@ -51,3 +51,13 @@ mengubah data. Fixture Ready hanya berisi baris delivered dan pending; fixture
 Dead-letter menambah satu baris notifikasi yang gagal setelah tiga percobaan.
 Tidak ada aksi retry atau data asli di panel ini. Mengganti fixture mereset
 filter; ketika akses ditolak seluruh panel tidak dirender.
+
+## Kontrak fixture audit v1
+
+Panel **Project audit** membaca `src/audit-fixture.v1.json` saat build. Untuk
+membandingkan dengan model kanonik, jalankan `python tools/dashboard_audit_fixture.py`
+dari root repo setelah memasang paket lokal. Generator selalu memakai dua proyek
+sintetis dalam SQLite in-memory; hanya ID audit, aksi, dan timestamp UTC dari
+proyek terpilih yang masuk ke JSON. Actor dan payload tidak disalin. Tes pytest
+membandingkan hasil generator dengan fixture yang dipakai Chromium. Bagian preview
+lain masih memakai fixture tampilan sendiri; ini bukan koneksi backend atau staging.
