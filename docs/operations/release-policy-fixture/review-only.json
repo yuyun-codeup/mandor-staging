@@ -1,0 +1,67 @@
+{
+  "format": "mandor.fixture-release-policy.v1",
+  "scope": {
+    "project": "fixture-project",
+    "repository": "fixture-repository",
+    "strategy": "merge"
+  },
+  "policy": {
+    "mode": "optional_dry_run",
+    "scope": {
+      "project": "fixture-project",
+      "repository": "fixture-repository",
+      "strategy": "merge"
+    }
+  },
+  "heads": {
+    "reviewed_head": "1234567890abcdef1234567890abcdef12345678",
+    "observed_head": "1234567890abcdef1234567890abcdef12345678",
+    "reviewed_target": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "observed_target": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "review": {
+    "author": "fixture-author",
+    "reviewer": "fixture-reviewer",
+    "role": "reviewer"
+  },
+  "checks": {
+    "completed_at": "2026-01-15T10:00:00Z",
+    "expires_at": "2026-01-15T10:30:00Z",
+    "fixture_bundle": {
+      "format": "mandor.fixture-release.v1",
+      "binding": {
+        "candidate": "fixture-example",
+        "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+        "run_id": "1001"
+      },
+      "checks": [
+        {
+          "binding": {
+            "candidate": "fixture-example",
+            "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+            "run_id": "1001"
+          },
+          "evidence_class": "fixture-ci",
+          "check": "ruff",
+          "result": "pass"
+        },
+        {
+          "binding": {
+            "candidate": "fixture-example",
+            "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+            "run_id": "1001"
+          },
+          "evidence_class": "fixture-ci",
+          "check": "pytest",
+          "result": "pass"
+        }
+      ]
+    }
+  },
+  "capabilities": [
+    "scm.merge",
+    "scm.reviewed_head_pin"
+  ],
+  "emergency_brake": "disengaged",
+  "as_of": "2026-01-15T10:15:00Z"
+}

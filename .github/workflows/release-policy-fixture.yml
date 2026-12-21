@@ -1,0 +1,61 @@
+name: Optional release policy fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor_lab/release_policy_explanation.py"
+      - "src/mandor_lab/release_evidence.py"
+      - "src/mandor_lab/repo_topology.py"
+      - "src/mandor_lab/project_access.py"
+      - "src/mandor_lab/github/provider.py"
+      - "docs/operations/release-policy-fixture/**"
+      - "tests/test_release_policy_explanation.py"
+      - "tests/test_release_evidence.py"
+      - ".github/workflows/release-policy-fixture.yml"
+      - "pyproject.toml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor_lab/release_policy_explanation.py"
+      - "src/mandor_lab/release_evidence.py"
+      - "src/mandor_lab/repo_topology.py"
+      - "src/mandor_lab/project_access.py"
+      - "src/mandor_lab/github/provider.py"
+      - "docs/operations/release-policy-fixture/**"
+      - "tests/test_release_policy_explanation.py"
+      - "tests/test_release_evidence.py"
+      - ".github/workflows/release-policy-fixture.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  policy-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Mandor
+        run: python -m pip install -e ".[dev]"
+      - name: Verify synthetic operator explanation and HOLD invariants
+        run: python -m pytest -q tests/test_release_policy_explanation.py tests/test_release_evidence.py
+      - name: Capture operator fixture response
+        run: |
+          python -m mandor_lab.release_policy_explanation \
+            < docs/operations/release-policy-fixture/review-only.json \
+            > "$RUNNER_TEMP/release-policy-explanation.json"
+          cat "$RUNNER_TEMP/release-policy-explanation.json"
+      - name: Upload bounded, non-authorizing explanation
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-policy-explanation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-policy-explanation.json
+          if-no-files-found: error
+          retention-days: 14
