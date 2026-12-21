@@ -78,9 +78,11 @@ def test_invalid_manifests_are_rejected_before_opening_destination(source, monke
     manifest = deepcopy(export(source))
     mutate(manifest)
     monkeypatch.setattr(SQLiteStore, "open", lambda *_: pytest.fail("Allocated a destination"))
-    with pytest.raises(RestorePlanError, match=f"^{reason}$"):
-        with restore_fixture_graph(manifest, bound_project=PROJECT):
-            pytest.fail("Exposed a partial restore")
+    with (
+        pytest.raises(RestorePlanError, match=f"^{reason}$"),
+        restore_fixture_graph(manifest, bound_project=PROJECT),
+    ):
+        pytest.fail("Exposed a partial restore")
 
 
 def test_post_write_verification_failure_rolls_back_before_disposal(source, monkeypatch):
@@ -97,9 +99,11 @@ def test_post_write_verification_failure_rolls_back_before_disposal(source, monk
     with monkeypatch.context() as patch:
         patch.setattr(rehearsal, "export_fixture_graph", lambda *a, **kw: {})
         patch.setattr(SQLiteStore, "close", inspect_before_close)
-        with pytest.raises(RestorePlanError, match="^fixture_roundtrip_mismatch$"):
-            with restore_fixture_graph(manifest, bound_project=PROJECT):
-                pytest.fail("Exposed a partial restore")
+        with (
+            pytest.raises(RestorePlanError, match="^fixture_roundtrip_mismatch$"),
+            restore_fixture_graph(manifest, bound_project=PROJECT),
+        ):
+            pytest.fail("Exposed a partial restore")
     assert counts == [0, 0, 0, 0]
     assert export(source) == manifest
 
@@ -110,9 +114,11 @@ def test_empty_graph_and_file_source_boundary(tmp_path):
         manifest = export(source)
     with restore_fixture_graph(manifest, bound_project=PROJECT) as target:
         assert export(target) == manifest
-    with SQLiteStore.open(tmp_path / "fixture.db") as disk:
-        with pytest.raises(RestorePlanError, match="^disposable_fixture_required$"):
-            export(disk)
+    with (
+        SQLiteStore.open(tmp_path / "fixture.db") as disk,
+        pytest.raises(RestorePlanError, match="^disposable_fixture_required$"),
+    ):
+        export(disk)
 
 
 def test_cli_fixture_entrypoint_outputs_aggregate_evidence_only():

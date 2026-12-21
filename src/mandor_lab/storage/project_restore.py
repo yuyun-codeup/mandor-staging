@@ -147,12 +147,14 @@ def main() -> None:
         source.create_step("fixture-step-1", project, "fixture-run-1")
         with source.transaction() as con:
             manifest = export_fixture_graph(con, **scope)
-        with restore_fixture_graph(manifest, bound_project=project) as restored:
-            with restored.transaction() as con:
-                observed = export_fixture_graph(con, **scope)
-                if observed != manifest:
-                    raise RestorePlanError("fixture_roundtrip_mismatch")
-                counts = {table: len(observed[table]) for table in _TABLES}
+        with (
+            restore_fixture_graph(manifest, bound_project=project) as restored,
+            restored.transaction() as con,
+        ):
+            observed = export_fixture_graph(con, **scope)
+            if observed != manifest:
+                raise RestorePlanError("fixture_roundtrip_mismatch")
+            counts = {table: len(observed[table]) for table in _TABLES}
         print(json.dumps({"evidence": "synthetic-only", "roundtrip": True, **counts}))
 
 
