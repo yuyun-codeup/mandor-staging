@@ -56,7 +56,7 @@ class DurableProjectQuota:
         _opaque(self.project_id, "bound project")
         _opaque(self.actor_id, "bound actor")
         if not isinstance(self.role, Role):
-            raise ValueError("bound role must come from the project role matrix")
+            raise TypeError("bound role must come from the project role matrix")
 
     def command(self, name: str, payload: Mapping[str, object]) -> dict[str, object]:
         action = _ACTIONS.get(name)
