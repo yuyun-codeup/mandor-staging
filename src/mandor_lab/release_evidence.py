@@ -5,10 +5,16 @@ from __future__ import annotations
 import json
 import re
 import sys
+from dataclasses import asdict, dataclass
 from typing import BinaryIO
 
 _MAX_BYTES = 16384
-_BINDINGS = {"candidate", "commit_sha", "run_id"}
+_PATTERNS = {
+    "candidate": r"fixture-[a-z0-9][a-z0-9-]{0,47}",
+    "commit_sha": r"[0-9a-f]{40}",
+    "run_id": r"[1-9][0-9]{0,19}",
+}
+_BINDINGS = set(_PATTERNS)
 _REQUIRED = {"pytest", "ruff"}
 _ALLOWED = _REQUIRED | {"browser", "contract"}
 _RESULT = {"release_decision": "HOLD", "publish_authorized": False}
@@ -18,7 +24,27 @@ def _shape(value: object, keys: set[str]) -> bool:
     return isinstance(value, dict) and value.keys() == keys
 
 
-def _classify(bundle: object) -> str:
+def _valid_binding(binding: dict) -> bool:
+    return all(
+        isinstance(binding[key], str) and re.fullmatch(pattern, binding[key]) is not None
+        for key, pattern in _PATTERNS.items()
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FixtureReleaseBinding:
+    """Opaque identity of a preselected synthetic release candidate and CI run."""
+
+    candidate: str
+    commit_sha: str
+    run_id: str
+
+    def __post_init__(self) -> None:
+        if not _valid_binding(asdict(self)):
+            raise ValueError("invalid_binding")
+
+
+def _classify(bundle: object, expected_binding: FixtureReleaseBinding | None) -> str:
     if not _shape(bundle, {"format", "binding", "checks"}):
         return "invalid_bundle"
     if bundle["format"] != "mandor.fixture-release.v1":
@@ -26,15 +52,8 @@ def _classify(bundle: object) -> str:
     binding = bundle["binding"]
     if not _shape(binding, _BINDINGS):
         return "invalid_binding"
-    patterns = {
-        "candidate": r"fixture-[a-z0-9][a-z0-9-]{0,47}",
-        "commit_sha": r"[0-9a-f]{40}",
-        "run_id": r"[1-9][0-9]{0,19}",
-    }
-    for key, pattern in patterns.items():
-        value = binding[key]
-        if not isinstance(value, str) or not re.fullmatch(pattern, value):
-            return "invalid_binding"
+    if not _valid_binding(binding):
+        return "invalid_binding"
 
     checks = bundle["checks"]
     if not isinstance(checks, list) or len(checks) > len(_ALLOWED):
@@ -55,7 +74,11 @@ def _classify(bundle: object) -> str:
         seen.add(name)
         if check["result"] != "pass":
             return "check_not_passed"
-    return "fixture_complete" if _REQUIRED <= seen else "required_check_missing"
+    if not _REQUIRED <= seen:
+        return "required_check_missing"
+    if expected_binding is not None and binding != asdict(expected_binding):
+        return "candidate_binding_mismatch"
+    return "fixture_complete"
 
 
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -67,14 +90,17 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def evaluate(stream: BinaryIO) -> dict[str, object]:
+def evaluate(
+    stream: BinaryIO, *, expected_binding: FixtureReleaseBinding | None = None,
+) -> dict[str, object]:
     """Return only bounded codes; never reflect input, errors, or approval."""
     try:
         raw = stream.read(_MAX_BYTES + 1)
         if len(raw) > _MAX_BYTES:
             reason = "bundle_too_large"
         else:
-            reason = _classify(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique))
+            bundle = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+            reason = _classify(bundle, expected_binding)
     except (OSError, ValueError, RecursionError):
         reason = "invalid_json"
     return dict(_RESULT, fixture_valid=reason == "fixture_complete", reason=reason)
