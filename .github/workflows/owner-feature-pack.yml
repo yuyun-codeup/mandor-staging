@@ -54,11 +54,31 @@ jobs:
           test -z "$(git status --porcelain)"
           python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
           test -z "$(git status --porcelain)"
+      - name: Verify selective run does not present a full pack pass
+        run: |
+          python tools/run_owner_feature_tests.py --feature config-restart --report "$RUNNER_TEMP/mandor-feature-selection.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          full = json.loads((root / "mandor-feature-report.json").read_text(encoding="utf-8"))
+          selected = json.loads((root / "mandor-feature-selection.json").read_text(encoding="utf-8"))
+          assert full["source_sha"] == selected["source_sha"]
+          assert full["run_id"] != selected["run_id"]
+          assert selected["selected_checks_passed"] and not selected["implemented_fixture_pack_complete"]
+          assert selected["summary"]["passed"] == 1 and selected["summary"]["skipped"] > 0
+          assert selected["summary"]["failed"] == 0 and selected["release_decision"] == "HOLD"
+          assert not selected["publish_authorized"] and not selected["merge_authorized"]
+          PY
       - name: Attach bounded summary and exact fixture scope
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mandor-owner-feature-pack-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/mandor-feature-report.json
+          path: |
+            ${{ runner.temp }}/mandor-feature-report.json
+            ${{ runner.temp }}/mandor-feature-selection.json
           retention-days: 14
           if-no-files-found: warn

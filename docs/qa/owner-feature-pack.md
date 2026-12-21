@@ -61,14 +61,17 @@ paket agregat ini.
 | `runner` | Kontrak #11, wakeup #35, restart pilot #116 | Runner dummy, callback/ack scoped dan replay/reconcile tanpa launch kedua | Akun runner/provider nyata; bukan pilot terintegrasi #132 |
 | `recorded-runner` | Integrasi GitHub terekam dan runner sintetis #132, bagian dari #13 | CLI/fixture pilot existing: pin topology sampai request runner, reopen/replay satu acceptance, gagal preflight sebelum launch | Handshake live, credential asli, provider sandbox dan izin/scope rilis |
 | `project-restore` | Restore graph #100, project+quota #130 | Restore SQLite disposable, scope/reopen/receipt/quota/provenance dan replay aman | Restore lingkungan nyata dan bukti operator #12/#53 |
+| `config-restart` | Config durable dan rollback scoped #8/#135 | Test aplikasi reopen, CLI config rehearsal, pointer CAS yang bersaing, rollback/audit fail closed dan cross-project denial | Aktivasi konfigurasi produksi, reference/secret nyata, pemulihan staging dan sign-off #12 |
 | `operator-readiness` | Dry-run #110, readiness #12/#53, katalog #31 dan observability #33 | CLI operator disposable HOLD, scope-query/failure, katalog/trace/projection fixture | Rehearsal staging, SLO, rotasi key, informasi observability nyata dan sign-off |
 
 #130 tersedia setelah [CI exact main 1911a09](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50864627392);
 wrapper hanya memakai tes existing. Pilot gabungan #132 diikutkan setelah
 [CI exact main 8f4de21](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50865674448)
 hijau; runner standalone dan GitHub recorded terpisah tidak dihitung sebagai
-bukti gabungan. Provider live #13 tetap pending. Paket CI **Owner feature test pack**
-menyimpan laporan JSON, bukan kredensial, raw log atau artefak produksi.
+bukti gabungan. Config durable #135 dicakup setelah [CI exact main 77fbc33](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50866772338)
+memverifikasi CLI dan test reopen/CAS existing. Provider live #13 tetap pending. Paket CI **Owner feature test pack**
+menyimpan laporan JSON penuh dan contoh pilihan satu grup, bukan kredensial,
+raw log atau artefak produksi.
 
 ## Prasyarat yang tidak dapat digantikan
 
