@@ -27,7 +27,7 @@ PYTEST_TIMEOUT = 90
 BUILD_TIMEOUT = 240
 PREVIEW_TIMEOUT = 90
 _GIT = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
-_XML_ENCODING = re.compile(r"""^\ufeff?<\?xml\b[^?]*?\bencoding\s*=\s*["\']([^"\']+)["\']""", re.I)
+_XML_ENCODING = re.compile(r"""^\ufeff?<\?xml\b[^?]*?\bencoding\s*=\s*["\']([^"\']+)["\']""", re.IGNORECASE)
 
 
 class PackFailure(Exception):
