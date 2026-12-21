@@ -1,7 +1,8 @@
 # Paket uji fitur pemilik Mandor (#134)
 
-Jalankan satu paket **fixture sintetis**, bukan uji provider nyata atau
-persetujuan rilis. Ini mengumpulkan jalur existing dari #108/#109 dan #119–#128,
+Jalankan **13 grup fixture sintetis**, bukan uji provider nyata atau
+persetujuan rilis. Untuk membuka dashboard interaktif tanpa menjalankan
+seluruh paket tes, ikuti [panduan preview ReUI pemilik](../owner-preview.md). Ini mengumpulkan jalur existing dari #108/#109 dan #119–#128,
 tidak membuat skenario fitur baru. Gunakan checkout bersih dan Python 3.11+.
 Paket dijalankan pada host **POSIX** (Linux/macOS), bukan Windows native.
 Untuk paket lengkap, siapkan Git, Node **24** dan Chromium Playwright.
@@ -42,9 +43,7 @@ kode 0 saja tidak cukup jika tes wajib tidak ikut berjalan atau laporan kosong.
 Preview memakai builder dan launcher #109 yang sudah ada, termasuk verifikasi
 manifes SHA, Chromium desktop/narrow, dan penolakan bundle rusak. Semua
 database, bundle/screenshot sementara dan fake data dibersihkan ketika komando
-selesai. Ctrl+C menghentikan grup proses yang dimulai oleh paket pada host POSIX, termasuk launcher preview. Untuk
-membuka preview manual gunakan [panduan UI pemilik](../owner-preview.md), bukan
-paket agregat ini.
+selesai. Ctrl+C menghentikan grup proses yang dimulai oleh paket pada host POSIX, termasuk launcher preview.
 
 ## Matriks fitur dan batas
 
@@ -69,9 +68,12 @@ wrapper hanya memakai tes existing. Pilot gabungan #132 diikutkan setelah
 [CI exact main 8f4de21](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50865674448)
 hijau; runner standalone dan GitHub recorded terpisah tidak dihitung sebagai
 bukti gabungan. Config durable #135 dicakup setelah [CI exact main 77fbc33](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50866772338)
-memverifikasi CLI dan test reopen/CAS existing. Provider live #13 tetap pending. Paket CI **Owner feature test pack**
-menyimpan laporan JSON penuh dan contoh pilihan satu grup, bukan kredensial,
-raw log atau artefak produksi.
+memverifikasi CLI dan test reopen/CAS existing. Provider live #13 tetap pending. Workflow [Owner feature test pack](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-feature-pack.yml)
+menyimpan `mandor-owner-feature-pack-*`: arsip laporan JSON penuh dan
+contoh pilihan satu grup, **bukan ZIP preview yang bisa dijalankan**.
+Unduhan CI dapat kedaluwarsa; jika tidak tersedia, jalankan perintah di atas
+untuk menghasilkan laporan baru. Tidak ada kredensial, raw log, atau artefak
+produksi di paket laporan.
 
 ## Prasyarat yang tidak dapat digantikan
 
