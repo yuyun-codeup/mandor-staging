@@ -15,5 +15,7 @@ def test_preview_fixture_matches_canonical_project_audit_projection():
     data = json.loads(process.stdout)
     assert data == json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert data["schema_version"] == 1
-    assert [row["audit_id"] for row in data["items"]] == ["audit_001", "audit_002"]
+    assert [row["audit_id"] for row in data["items"]] == [
+        "audit_001", "audit_002", "audit_003", "audit_004",
+    ]
     assert all(set(row) == {"audit_id", "action", "occurred_at"} for row in data["items"])

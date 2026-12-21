@@ -61,3 +61,9 @@ sintetis dalam SQLite in-memory; hanya ID audit, aksi, dan timestamp UTC dari
 proyek terpilih yang masuk ke JSON. Actor dan payload tidak disalin. Tes pytest
 membandingkan hasil generator dengan fixture yang dipakai Chromium. Bagian preview
 lain masih memakai fixture tampilan sendiri; ini bukan koneksi backend atau staging.
+
+Panel audit memfilter snapshot per proyek berdasarkan aksi sebelum membaginya
+menjadi halaman dua baris dalam urutan model. Perubahan filter atau state
+mengatur ulang halaman. Paginasi hanya mencakup snapshot fixture yang tersedia,
+bukan klaim paginasi database produksi. Saat akses ditolak, tabel dan kontrol
+tidak dirender. CI Chromium memeriksa perpindahan halaman dan reset tersebut.
