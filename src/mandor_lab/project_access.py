@@ -246,3 +246,28 @@ class ProjectAccessController:
         if reason_code == "quota_exceeded":
             raise QuotaExceededError(reason_code)
         raise AccessDeniedError(reason_code)
+
+
+@dataclass(frozen=True)
+class LocalProjectQuotaView:
+    """Read fixture quotas for a trusted, project-bound audit principal.
+
+    Construct one view per local principal. The transport request supplies only
+    the target project, never an identity or role. No quota is consumed.
+    """
+
+    access: ProjectAccessController
+    project_id: str
+    actor_id: str
+    role: Role
+
+    def remaining(self, target_project_id: str) -> dict[str, int]:
+        project = _scope(target_project_id, "project_id")
+        self.access.authorize(
+            self.project_id,
+            actor_id=self.actor_id,
+            role=self.role,
+            action="audit",
+            target_project_id=project,
+        )
+        return {quota: self.access.remaining(project, quota) for quota in _QUOTA_LIMITS}
