@@ -146,3 +146,32 @@ def test_metadata_mismatch_rejects_matching_content(review):
                 content_type=artifact.media_type,
                 metadata={"classification": "wrong", "producer_attempt_id": artifact.producer_attempt_id})
     assert verify_object_review(store, backend, **kwargs).reason_code == "artifact_integrity_failed"
+
+
+class _OtherTransportSpy:
+    def __init__(self):
+        self.calls = []
+
+    def head(self, *args):
+        self.calls.append(("head", args))
+        raise AssertionError("Nonfixture transport must not be read")
+
+    def get(self, *args):
+        self.calls.append(("get", args))
+        raise AssertionError("Nonfixture transport must not be read")
+
+
+class _FakeSubclassSpy(_OtherTransportSpy, FakeObjectStorage):
+    pass
+
+
+@pytest.mark.parametrize("transport", [_OtherTransportSpy, _FakeSubclassSpy])
+def test_nonfixture_transport_is_denied_without_calling_it(review, transport):
+    store, _, _, kwargs = review
+    spy = transport()
+    before = _snapshot(store)
+    assert verify_object_review(store, spy, **kwargs).safe_dict() == {
+        "verified": False, "reason_code": "fixture_backend_required", "publish_authorized": False,
+    }
+    assert spy.calls == []
+    assert _snapshot(store) == before

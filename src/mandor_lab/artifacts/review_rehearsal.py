@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from mandor_lab.artifacts.local import LocalArtifactStore
 from mandor_lab.artifacts.object_review import verify_object_review
@@ -25,15 +26,8 @@ from mandor_lab.scheduler import FakeDispatcher
 from mandor_lab.storage.sqlite import SQLiteStore
 
 
-class _CorruptRead(FakeObjectStorage):
-    def get(self, project_id, digest):
-        original = super().get(project_id, digest)
-        return bytes([original[0] ^ 1]) + original[1:]
-
-
-class _UnavailableRead(FakeObjectStorage):
-    def get(self, project_id, digest):
-        raise ArtifactStoreError("synthetic read outage")
+def _corrupt(content: bytes) -> bytes:
+    return bytes([content[0] ^ 1]) + content[1:]
 
 
 def _seed_review(store, local):
@@ -78,19 +72,22 @@ def rehearse() -> dict[str, object]:
                 metadata={"classification": ref.classification, "producer_attempt_id": ref.producer_attempt_id},
             )
             partial.write(upload, local.get_bytes(ref)[: max(1, ref.size_bytes // 2)])
-            corrupt, outage, rebuilt = _CorruptRead(), _UnavailableRead(), FakeObjectStorage()
-            for backend in (corrupt, outage, rebuilt):
-                migrate_fixture(scope.project_id, local, backend, manifest)
+            rebuilt = FakeObjectStorage()
+            migrate_fixture(scope.project_id, local, rebuilt, manifest)
+            normal_read = rebuilt.get
             results = {
                 "verified_after_reopen": verify_object_review(store, rebuilt, **kwargs),
                 "missing": verify_object_review(store, FakeObjectStorage(), **kwargs),
                 "partial": verify_object_review(store, partial, **kwargs),
-                "corrupt": verify_object_review(store, corrupt, **kwargs),
-                "outage": verify_object_review(store, outage, **kwargs),
                 "head_drift": verify_object_review(
                     store, rebuilt, **(kwargs | {"expected_reviewed_head": "fixture-other-head"})
                 ),
             }
+            # Fault injection is limited to this disposable concrete fake instance.
+            with patch.object(rebuilt, "get", side_effect=lambda *args: _corrupt(normal_read(*args))):
+                results["corrupt"] = verify_object_review(store, rebuilt, **kwargs)
+            with patch.object(rebuilt, "get", side_effect=ArtifactStoreError("synthetic read outage")):
+                results["outage"] = verify_object_review(store, rebuilt, **kwargs)
             changed = _snapshot(store) != original
     expected = {
         "verified_after_reopen": "verified", "missing": "missing_or_unfinalized",

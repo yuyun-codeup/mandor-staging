@@ -41,6 +41,8 @@ def verify_object_review(
     expected_reviewed_head: str,
 ) -> ObjectReviewDecision:
     """Check only. Never synthesize approval, persist a change or return artifact bytes."""
+    if type(source) is not FakeObjectStorage:
+        return ObjectReviewDecision(False, "fixture_backend_required")
     if scope.project_id != config.project_id or scope.project_id != manifest.project_id:
         return ObjectReviewDecision(False, "scope_mismatch")
     if config.state != "active" or config.payload.get("artifact_review") != {"backend": "fake-object"}:
