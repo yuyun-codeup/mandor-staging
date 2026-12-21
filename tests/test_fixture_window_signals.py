@@ -4,7 +4,6 @@ import pytest
 
 from mandor_lab.fixture_window_signals import FixtureWindow, classify_fixture_pair
 
-
 BASE = FixtureWindow(
     series="fake-4-writers", ordinal=1, operations=1000, busy_errors=1,
     p95_us=250_000, p99_us=999_999, duplicate_mutation=False,
