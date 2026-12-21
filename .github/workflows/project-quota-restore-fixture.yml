@@ -1,0 +1,47 @@
+name: Project quota restore fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/project-quota-restore-fixture.yml'
+      - 'src/mandor_lab/storage/**'
+      - 'src/mandor_lab/project_quota.py'
+      - 'src/mandor_lab/quota_rehearsal.py'
+      - 'tests/test_project_quota_restore.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/project-quota-restore-fixture.yml'
+      - 'src/mandor_lab/storage/**'
+      - 'src/mandor_lab/project_quota.py'
+      - 'src/mandor_lab/quota_rehearsal.py'
+      - 'tests/test_project_quota_restore.py'
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore disposable project and replay quota reservation
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m mandor_lab.storage.project_quota_restore > "$RUNNER_TEMP/project-quota-restore.json"
+      - name: Upload aggregate fixture result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-quota-restore-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/project-quota-restore.json
+          if-no-files-found: error
+          retention-days: 14

@@ -88,6 +88,11 @@ def export_fixture_graph(
     )
     if max(inventory.tasks, inventory.runs, inventory.steps) > _MAX_ROWS:
         raise RestorePlanError("invalid_fixture_manifest")
+    return _select_fixture_graph(connection, bound_project)
+
+
+def _select_fixture_graph(connection: sqlite3.Connection, bound_project: str) -> dict:
+    """Read a bound graph after the caller establishes which fixture database it owns."""
     result = {"schema": _SCHEMA, "schema_version": 1, "project_id": bound_project}
     for table, (columns, _) in _TABLES.items():
         # All table and column names are module constants; the only input is bound.
@@ -98,36 +103,41 @@ def export_fixture_graph(
     return _validated(result, bound_project)
 
 
+def _insert_fixture_graph(con: sqlite3.Connection, graph: dict, bound_project: str) -> None:
+    """Write a validated graph as part of a caller-owned fixture transaction."""
+    con.execute(
+        "INSERT INTO projects(project_id, name, created_at) VALUES (?, ?, ?)",
+        (bound_project, "Synthetic project", _STAMP),
+    )
+    for row in graph["tasks"]:
+        con.execute(
+            "INSERT INTO tasks(project_id, task_id, state, version, title, created_at)"
+            " VALUES (:project_id, :task_id, :state, :version, 'Synthetic task', :stamp)",
+            {**row, "stamp": _STAMP},
+        )
+    for row in graph["runs"]:
+        con.execute(
+            "INSERT INTO runs(project_id, run_id, task_id, state, version,"
+            " workflow_id, workflow_version, engine_id, engine_version,"
+            " config_revision_id, created_at) VALUES (:project_id, :run_id, :task_id,"
+            " :state, :version, 'fixture', '1', 'fixture', '1', 'fixture', :stamp)",
+            {**row, "stamp": _STAMP},
+        )
+    for row in graph["steps"]:
+        con.execute(
+            "INSERT INTO steps(project_id, step_id, run_id, state, version, kind, role)"
+            " VALUES (:project_id, :step_id, :run_id, :state, :version, 'fixture', 'fixture')",
+            row,
+        )
+
+
 @contextmanager
 def restore_fixture_graph(manifest: dict, *, bound_project: str) -> Iterator[SQLiteStore]:
     """Yield a newly allocated in-memory store only after an atomic, verified restore."""
     graph = _validated(manifest, bound_project)
     with SQLiteStore.open(":memory:") as destination:
         with destination.transaction() as con:
-            con.execute(
-                "INSERT INTO projects(project_id, name, created_at) VALUES (?, ?, ?)",
-                (bound_project, "Synthetic project", _STAMP),
-            )
-            for row in graph["tasks"]:
-                con.execute(
-                    "INSERT INTO tasks(project_id, task_id, state, version, title, created_at)"
-                    " VALUES (:project_id, :task_id, :state, :version, 'Synthetic task', :stamp)",
-                    {**row, "stamp": _STAMP},
-                )
-            for row in graph["runs"]:
-                con.execute(
-                    "INSERT INTO runs(project_id, run_id, task_id, state, version,"
-                    " workflow_id, workflow_version, engine_id, engine_version,"
-                    " config_revision_id, created_at) VALUES (:project_id, :run_id, :task_id,"
-                    " :state, :version, 'fixture', '1', 'fixture', '1', 'fixture', :stamp)",
-                    {**row, "stamp": _STAMP},
-                )
-            for row in graph["steps"]:
-                con.execute(
-                    "INSERT INTO steps(project_id, step_id, run_id, state, version, kind, role)"
-                    " VALUES (:project_id, :step_id, :run_id, :state, :version, 'fixture', 'fixture')",
-                    row,
-                )
+            _insert_fixture_graph(con, graph, bound_project)
             observed = export_fixture_graph(
                 con, bound_project=bound_project, requested_project=bound_project
             )
