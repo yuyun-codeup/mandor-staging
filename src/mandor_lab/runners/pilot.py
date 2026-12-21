@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -56,7 +56,77 @@ class _Scope:
     pr: int = 1  # Not the number of a real pull request.
 
 
+@dataclass(frozen=True)
+class _SourcePin:
+    """Sanitized recorded source identity bound to a disposable pilot run."""
+
+    project_id: str
+    task_id: str
+    title_digest: str
+    config_revision_id: str
+    config_version: int
+    repository_id: int
+    repository_alias: str
+    ref: str
+    head: str
+    issue_number: int
+
+    def encoded(self) -> str:
+        return json.dumps(asdict(self), sort_keys=True, separators=(",", ":"))
+
+    def runner_metadata(self) -> dict[str, str]:
+        return {
+            "fixture_project_id": self.project_id,
+            "fixture_task_id": self.task_id,
+            "fixture_config_revision": self.config_revision_id,
+            "fixture_config_version": str(self.config_version),
+            "fixture_repository_id": str(self.repository_id),
+            "fixture_repository_alias": self.repository_alias,
+            "fixture_ref": self.ref,
+            "fixture_reviewed_head": self.head,
+            "fixture_issue_number": str(self.issue_number),
+        }
+
+
+_SOURCE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS fixture_runner_source_pins (
+    project_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    source_json TEXT NOT NULL,
+    PRIMARY KEY (project_id, run_id),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs(project_id, run_id)
+)
+"""
+
+
+def _validate_source_pin(con, scope: _Scope, source_pin: _SourcePin | None) -> None:
+    row = con.execute(
+        """
+        SELECT r.config_revision_id, r.task_id, t.title, p.source_json
+        FROM runs AS r
+        JOIN tasks AS t ON t.project_id = r.project_id AND t.task_id = r.task_id
+        LEFT JOIN fixture_runner_source_pins AS p
+          ON p.project_id = r.project_id AND p.run_id = r.run_id
+        WHERE r.project_id = ? AND r.run_id = ?
+        """,
+        (scope.project, scope.run),
+    ).fetchone()
+    if source_pin is None and (
+        row is None or (row["source_json"] is None and row["config_revision_id"] == "default")
+    ):
+        return
+    if (
+        source_pin is None or row is None or scope.project != source_pin.project_id
+        or scope.pr != source_pin.issue_number or row["source_json"] != source_pin.encoded()
+        or row["config_revision_id"] != source_pin.config_revision_id
+        or row["task_id"] != source_pin.task_id
+        or sha256(row["title"].encode()).hexdigest() != source_pin.title_digest
+    ):
+        raise DomainError(ErrorCode.CONFLICT, "Fixture source pin does not match the bound run")
+
+
 _SCHEMA = (
+    _SOURCE_SCHEMA,
     """
     CREATE TABLE IF NOT EXISTS fixture_runner_acceptances (
         project_id TEXT NOT NULL,
@@ -90,8 +160,10 @@ _SCHEMA = (
 class _RecordedDispatch:
     """Store synthetic acceptance independently from the scheduler's launch receipt."""
 
-    def __init__(self, store: SQLiteStore, scope: _Scope, runner: ManagedProcessRunner) -> None:
-        self.store, self.scope, self.runner = store, scope, runner
+    def __init__(
+        self, store: SQLiteStore, scope: _Scope, runner: ManagedProcessRunner, source_pin: _SourcePin | None
+    ) -> None:
+        self.store, self.scope, self.runner, self.source_pin = store, scope, runner, source_pin
 
     def launch(self, *, idempotency_key: str, attempt_id: str, runner_id: str) -> LaunchReceipt:
         if (idempotency_key, attempt_id, runner_id) != (self.scope.key, self.scope.attempt, _RUNNER_ID):
@@ -101,7 +173,10 @@ class _RecordedDispatch:
             if row is not None:
                 handle, ambiguous = row["external_handle"], bool(row["accepted_unknown"])
             else:
-                request = RunnerRequest(attempt_id, idempotency_key, ("fixture-no-exec",))
+                request = RunnerRequest(
+                    attempt_id, idempotency_key, ("fixture-no-exec",),
+                    metadata=self.source_pin.runner_metadata() if self.source_pin is not None else {},
+                )
                 try:
                     result = self.runner.launch(request)
                     if result.attempt_id != attempt_id or result.state is not RunnerState.RUNNING:
@@ -127,6 +202,7 @@ class _RecordedDispatch:
         return LaunchReceipt(handle)
 
     def acceptance(self, con):
+        _validate_source_pin(con, self.scope, self.source_pin)
         return con.execute(
             """
             SELECT external_handle, accepted_unknown, completion_state
@@ -152,18 +228,24 @@ class _RecordedDispatch:
 
 
 class _FixturePilot:
-    def __init__(self, store: SQLiteStore, runner: ManagedProcessRunner, scope: _Scope = _Scope()):
-        self.store, self.scope = store, scope
+    def __init__(
+        self, store: SQLiteStore, runner: ManagedProcessRunner, scope: _Scope = _Scope(), *,
+        source_pin: _SourcePin | None = None,
+    ):
+        self.store, self.scope, self.source_pin = store, scope, source_pin
         select_runner(runner, _REQUIRED)
         if runner.manifest.runner_id != _RUNNER_ID:
             raise DomainError(ErrorCode.FORBIDDEN, "Fixture runner is not bound to pilot")
-        self.dispatcher = _RecordedDispatch(store, scope, runner)
+        self.dispatcher = _RecordedDispatch(store, scope, runner, source_pin)
         self.scheduler = Scheduler(store, owner_id=_ACTOR)
         with store.transaction() as con:
             for sql in _SCHEMA:
                 con.execute(sql)
+            _validate_source_pin(con, scope, source_pin)
 
     def schedule(self):
+        with self.store.transaction() as con:
+            _validate_source_pin(con, self.scope, self.source_pin)
         return self.scheduler.schedule_attempt(
             project_id=self.scope.project,
             run_id=self.scope.run,
@@ -175,6 +257,8 @@ class _FixturePilot:
         )
 
     def _attempt(self):
+        with self.store.transaction() as con:
+            _validate_source_pin(con, self.scope, self.source_pin)
         row = self.store.fetch_one("attempts", self.scope.attempt)
         if (
             row is None
@@ -301,11 +385,28 @@ class _FixturePilot:
         return current
 
 
-def _seed(store: SQLiteStore, scope: _Scope) -> None:
+def _seed(
+    store: SQLiteStore, scope: _Scope, *,
+    source_pin: _SourcePin | None = None, task_title: str = "Synthetic owner task",
+) -> None:
+    if source_pin is not None and (
+        source_pin.project_id != scope.project or source_pin.issue_number != scope.pr
+        or sha256(task_title.encode()).hexdigest() != source_pin.title_digest
+    ):
+        raise DomainError(ErrorCode.CONFLICT, "Fixture task does not match the source snapshot")
+    task_id = source_pin.task_id if source_pin is not None else "fixture-task"
+    revision = source_pin.config_revision_id if source_pin is not None else "default"
     store.create_project(scope.project, "Synthetic pilot")
-    store.create_task("fixture-task", scope.project, "Synthetic owner task")
-    store.create_run(scope.run, scope.project, "fixture-task", state="running")
+    store.create_task(task_id, scope.project, task_title)
+    store.create_run(scope.run, scope.project, task_id, state="running", config_revision_id=revision)
     store.create_step(scope.step, scope.project, scope.run, state="ready")
+    if source_pin is not None:
+        with store.transaction() as con:
+            con.execute(_SOURCE_SCHEMA)
+            con.execute(
+                "INSERT INTO fixture_runner_source_pins VALUES (?, ?, ?)",
+                (scope.project, scope.run, source_pin.encoded()),
+            )
 
 
 def _envelope(scope: _Scope, *, delivery: str, kind: WakeupKind, payload=None) -> WakeupEnvelope:
@@ -320,58 +421,66 @@ def _require(result: bool) -> None:
         raise RuntimeError("fixture pilot invariant failed")
 
 
-def run_pilot() -> dict[str, object]:
-    """Run the fixed synthetic dispatch, restart, callback, and recovery journey."""
-    scope = _Scope()
+def _run_pilot_at(
+    path: Path, *,
+    source_pin: _SourcePin | None = None, task_title: str = "Synthetic owner task",
+    first_runner: ManagedProcessRunner | None = None,
+) -> dict[str, object]:
+    """One shared dispatch/reopen journey for both owner fixture commands."""
+    scope = _Scope(project=source_pin.project_id, pr=source_pin.issue_number) if source_pin else _Scope()
     wake = _envelope(scope, delivery="fixture-wake", kind=WakeupKind.WAKE_UP)
-    with TemporaryDirectory(prefix="mandor-runner-pilot-") as directory:
-        path = Path(directory) / "fixture.sqlite"
-        with SQLiteStore.open(path) as store:
-            _seed(store, scope)
-            runner = ManagedProcessRunner(runner_id=_RUNNER_ID)
-            pilot = _FixturePilot(store, runner, scope)
-            schedule = pilot.schedule()
-            runner.fail_after_accept_once()
-            _require(pilot.dispatch() is AttemptState.UNKNOWN)
-            _require(pilot.receive(wake, wake.sign(_SIGNER)) == "acknowledged")
-            _require(pilot.reconcile() is AttemptState.UNKNOWN)
-        with SQLiteStore.open(path) as store:
-            fresh_runner = ManagedProcessRunner(runner_id=_RUNNER_ID)
-            pilot = _FixturePilot(store, fresh_runner, scope)
-            _require(pilot.schedule().attempt_id == schedule.attempt_id)
-            _require(pilot.dispatch() is AttemptState.UNKNOWN)
-            _require(pilot.receive(wake, wake.sign(_SIGNER)) == "replayed")
-            observation = pilot.dispatcher.observe(idempotency_key=scope.key)
-            _require(observation is not None and observation.status is LaunchStatus.UNKNOWN)
-            complete = _envelope(
-                scope, delivery="fixture-result", kind=WakeupKind.COMPLETION,
-                payload={"external_handle": observation.external_handle, "state": "succeeded"},
+    with SQLiteStore.open(path) as store:
+        _seed(store, scope, source_pin=source_pin, task_title=task_title)
+        runner = first_runner if first_runner is not None else ManagedProcessRunner(runner_id=_RUNNER_ID)
+        pilot = _FixturePilot(store, runner, scope, source_pin=source_pin)
+        schedule = pilot.schedule()
+        runner.fail_after_accept_once()
+        _require(pilot.dispatch() is AttemptState.UNKNOWN)
+        _require(pilot.receive(wake, wake.sign(_SIGNER)) == "acknowledged")
+        _require(pilot.reconcile() is AttemptState.UNKNOWN)
+    with SQLiteStore.open(path) as store:
+        fresh_runner = ManagedProcessRunner(runner_id=_RUNNER_ID)
+        pilot = _FixturePilot(store, fresh_runner, scope, source_pin=source_pin)
+        _require(pilot.schedule().attempt_id == schedule.attempt_id)
+        _require(pilot.dispatch() is AttemptState.UNKNOWN)
+        _require(pilot.receive(wake, wake.sign(_SIGNER)) == "replayed")
+        observation = pilot.dispatcher.observe(idempotency_key=scope.key)
+        _require(observation is not None and observation.status is LaunchStatus.UNKNOWN)
+        complete = _envelope(
+            scope, delivery="fixture-result", kind=WakeupKind.COMPLETION,
+            payload={"external_handle": observation.external_handle, "state": "succeeded"},
+        )
+        _require(pilot.receive(complete, complete.sign(_SIGNER)) == "reconcile")
+        _require(pilot.dispatch() is AttemptState.UNKNOWN and not fresh_runner.snapshot())
+    with SQLiteStore.open(path) as store:
+        recovery_runner = ManagedProcessRunner(runner_id=_RUNNER_ID)
+        pilot = _FixturePilot(store, recovery_runner, scope, source_pin=source_pin)
+        _require(pilot.receive(complete, complete.sign(_SIGNER)) == "replayed")
+        _require(pilot.reconcile() is AttemptState.SUCCEEDED)
+        _require(pilot.reconcile() is AttemptState.SUCCEEDED and not recovery_runner.snapshot())
+        _require(store.fetch_one("jobs", schedule.job_id)["state"] == "succeeded")
+        with store.transaction() as con:
+            attempts = con.execute("SELECT count(*) FROM attempts").fetchone()[0]
+            launches = con.execute("SELECT count(*) FROM fixture_runner_acceptances").fetchone()[0]
+            deliveries = con.execute("SELECT count(*) FROM fixture_runner_deliveries").fetchone()[0]
+            actions = [entry.action for entry in AuditLog().list_for_project(con, scope.project)]
+            _require(
+                attempts == launches == 1 and deliveries == 2
+                and actions.count("fixture.runner.acknowledged") == 1
+                and actions.count("fixture.runner.reconcile") == 1
+                and actions.count("fixture.runner.converged") == 1
             )
-            _require(pilot.receive(complete, complete.sign(_SIGNER)) == "reconcile")
-            _require(pilot.dispatch() is AttemptState.UNKNOWN and not fresh_runner.snapshot())
-        with SQLiteStore.open(path) as store:
-            recovery_runner = ManagedProcessRunner(runner_id=_RUNNER_ID)
-            pilot = _FixturePilot(store, recovery_runner, scope)
-            _require(pilot.receive(complete, complete.sign(_SIGNER)) == "replayed")
-            _require(pilot.reconcile() is AttemptState.SUCCEEDED)
-            _require(pilot.reconcile() is AttemptState.SUCCEEDED and not recovery_runner.snapshot())
-            _require(store.fetch_one("jobs", schedule.job_id)["state"] == "succeeded")
-            with store.transaction() as con:
-                attempts = con.execute("SELECT count(*) FROM attempts").fetchone()[0]
-                launches = con.execute("SELECT count(*) FROM fixture_runner_acceptances").fetchone()[0]
-                deliveries = con.execute("SELECT count(*) FROM fixture_runner_deliveries").fetchone()[0]
-                actions = [entry.action for entry in AuditLog().list_for_project(con, scope.project)]
-                _require(
-                    attempts == launches == 1 and deliveries == 2
-                    and actions.count("fixture.runner.acknowledged") == 1
-                    and actions.count("fixture.runner.reconcile") == 1
-                    and actions.count("fixture.runner.converged") == 1
-                )
     return {
         "schema_version": 1, "evidence": "synthetic-only", "attempts": attempts,
         "accepted_launches": launches, "unique_deliveries": deliveries,
         "ambiguous_state": "unknown", "final_state": "succeeded",
     }
+
+
+def run_pilot() -> dict[str, object]:
+    """Run the fixed synthetic dispatch, restart, callback, and recovery journey."""
+    with TemporaryDirectory(prefix="mandor-runner-pilot-") as directory:
+        return _run_pilot_at(Path(directory) / "fixture.sqlite")
 
 
 def main() -> int:
