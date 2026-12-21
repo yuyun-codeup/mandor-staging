@@ -291,6 +291,37 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON recovery_records(project_id, state);
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE IF NOT EXISTS project_quota_policies (
+            project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+            max_concurrency INTEGER NOT NULL CHECK (max_concurrency >= 0),
+            max_artifact_bytes INTEGER NOT NULL CHECK (max_artifact_bytes >= 0),
+            max_retention_seconds INTEGER NOT NULL CHECK (max_retention_seconds >= 0),
+            max_queue_depth INTEGER NOT NULL CHECK (max_queue_depth >= 0)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_quota_usage (
+            project_id TEXT NOT NULL REFERENCES project_quota_policies(project_id) ON DELETE CASCADE,
+            quota TEXT NOT NULL CHECK (quota IN (
+                'concurrency', 'artifact_bytes', 'retention_seconds', 'queue_depth'
+            )),
+            used INTEGER NOT NULL CHECK (used >= 0),
+            PRIMARY KEY (project_id, quota)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_quota_receipts (
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            key_fingerprint TEXT NOT NULL,
+            request_fingerprint TEXT NOT NULL,
+            decision TEXT NOT NULL CHECK (decision IN (
+                'configured', 'reserved', 'quota_exceeded', 'policy_below_usage', 'policy_unconfigured'
+            )),
+            PRIMARY KEY (project_id, key_fingerprint)
+        );
+        """,
+    ),
 )
 
 _TABLE_PRIMARY_KEYS: dict[str, str] = {

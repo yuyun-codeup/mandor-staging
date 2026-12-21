@@ -178,8 +178,8 @@ class SQLiteDispatchQueue:
         """Use the existing scheduler with its deterministic, non-network dispatcher."""
         if not isinstance(dispatcher, FakeDispatcher):
             raise TypeError("the local dispatch queue requires a fake dispatcher")
-        now = datetime.now(UTC)
         with self.store.transaction(immediate=True) as connection:
+            now = datetime.now(UTC)
             row = self._require(connection, claim, now)
             attempt = AttemptState(row["attempt_state"])
             action = _action(attempt, row["job_state"])
