@@ -11,15 +11,27 @@ export const fixtureStates = {
 export type FixtureState = keyof typeof fixtureStates;
 
 export const runs = [
-  { id: "run_024", workflow: "feature-build", status: "Success", variant: "success-light" },
-  { id: "run_023", workflow: "quality-check", status: "Running", variant: "info-light" },
-  { id: "run_022", workflow: "incident-rehearsal", status: "UNKNOWN", variant: "warning-light" },
+  { id: "run_024", workflow: "feature-build", status: "Success", variant: "success-light", startedAt: "2026-01-15T10:10:00Z", attemptId: "att_021" },
+  { id: "run_023", workflow: "quality-check", status: "Running", variant: "info-light", startedAt: "2026-01-15T10:05:00Z", attemptId: "att_020" },
+  { id: "run_022", workflow: "incident-rehearsal", status: "UNKNOWN", variant: "warning-light", startedAt: "2026-01-15T10:00:00Z", attemptId: "att_019" },
 ] as const;
 
-export const tasks = [
-  { id: "task_184", title: "Review recovery evidence", description: "Waiting for operator context." },
-  { id: "task_183", title: "Reconcile callback delivery", description: "This check uses a synthetic callback." },
-  { id: "task_181", title: "Validate artifact head", description: "Fixture only. No provider or artifact accessed." },
+export const queueStages = {
+  waiting: "Waiting", active: "Active", held: "Held", complete: "Complete",
+} as const;
+
+type Task = {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly stage: keyof typeof queueStages;
+  readonly runId: (typeof runs)[number]["id"] | null;
+};
+
+const tasks: readonly Task[] = [
+  { id: "task_184", title: "Review recovery evidence", description: "Waiting for operator context.", stage: "waiting", runId: null },
+  { id: "task_183", title: "Reconcile callback delivery", description: "This check uses a synthetic callback.", stage: "active", runId: "run_023" },
+  { id: "task_181", title: "Validate artifact head", description: "Fixture only. No provider or artifact accessed.", stage: "complete", runId: "run_024" },
 ] as const;
 
 type FixtureEvent =
@@ -34,7 +46,7 @@ type FixtureEvent =
 
 type FixtureSnapshot = {
   readonly runs: ReadonlyArray<(typeof runs)[number]>;
-  readonly tasks: typeof tasks;
+  readonly tasks: readonly Task[];
   readonly events: readonly FixtureEvent[];
 };
 
@@ -47,7 +59,9 @@ const healthy: FixtureSnapshot = {
 
 const incident: FixtureSnapshot = {
   runs,
-  tasks,
+  tasks: tasks.map((task): Task => task.id === "task_184"
+    ? { ...task, stage: "held", runId: "run_022" }
+    : task),
   events: [
     completedEvent,
     {
