@@ -56,3 +56,39 @@ rehearsal, and an owner.
 
 Until this template is filled with staging data, production readiness remains
 blocked even if local CI is green.
+
+## Laporan fixture CI (bukan pengukuran staging)
+
+Di tab **Actions → SQLite fixture evidence**, pilih **Run workflow** pada revisi yang
+ingin diuji, atau buka run dari PR yang mengubah exporter, evaluator, atau fixture.
+Unduh artefak `sqlite-fixture-<run-id>-<attempt>` dari halaman run (retensi 14 hari).
+Arsip berisi satu file `sqlite-fixture.json`. Pada PR, `aggregate.commit_sha` adalah
+SHA checkout yang benar-benar diuji, yang dapat berupa commit gabungan sementara.
+`aggregate.run_id` dan `run_attempt` membedakan eksekusi dan percobaan ulang.
+
+Reproduksi dari root checkout (ID 1 adalah contoh lokal, bukan ID run CI):
+
+```sh
+PYTHONPATH=src python tools/sqlite_benchmark_evidence.py \
+  --commit-sha "$(git rev-parse HEAD)" --run-id 1 --run-attempt 1 \
+  --windows tools/fixtures/sqlite-windows.v1.json
+```
+
+Dalam laporan versi 2, baca **dua sumber terpisah**:
+
+- `aggregate`: enam konflik sengaja dipicu dan dipulihkan oleh harness serial
+  yang memakai SQLite disposable. Jumlahnya deterministik; waktu bisa berbeda
+  tiap run. Waktu kumulatif itu **bukan** p95/p99 dari traffic atau window staging.
+- `synthetic_windows`: `history` dan `signals` berasal hanya dari contoh JSON
+  eksplisit; `input_sha256` adalah digest byte input. Input standar mewakili
+  dua slot sintetis berurutan tepat di ambang busy 0,1% dan p95 250 ms. Sinyal
+  itu diharapkan bahkan jika timing harness rendah. Untuk mengulang hasilnya
+  gunakan file dan SHA checkout yang sama.
+
+Untuk menguji contoh lain, salin fixture dan ubah `previous` atau `current`.
+Gunakan `null` untuk window yang tidak tersedia, bukan nol. Slot berbeda seri atau
+terputus tidak memenuhi ambang dua window; sinyal satu-window tetap dievaluasi
+saat window saat ini tersedia. File hilang, kunci hilang/duplikat, tipe salah,
+dan agregat tidak konsisten menyebabkan exit nonzero tanpa laporan. Jangan
+masukkan data operator atau produksi. Tidak adanya sinyal **bukan** persetujuan
+rilis, ukuran kapasitas produksi, atau keputusan untuk migrasi database.
