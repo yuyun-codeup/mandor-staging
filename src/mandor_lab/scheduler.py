@@ -203,6 +203,39 @@ class Scheduler:
         now_text = _timestamp(current)
         scheduled_text = _timestamp(scheduled_at or current)
         with self.store.transaction(immediate=True) as connection:
+            existing = connection.execute(
+                """
+                SELECT * FROM attempts
+                WHERE project_id = ? AND idempotency_key = ?
+                """,
+                (project_id, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                if (
+                    existing["run_id"] != run_id
+                    or existing["step_id"] != step_id
+                    or existing["runner_id"] != runner_id
+                    or existing["actor_id"] != actor_id
+                ):
+                    raise DomainError(ErrorCode.CONFLICT, "Idempotency key targets another attempt")
+                job = connection.execute(
+                    "SELECT scheduled_at FROM jobs WHERE project_id = ? AND job_id = ?",
+                    (project_id, f"dispatch:{existing['attempt_id']}"),
+                ).fetchone()
+                if job is None or (scheduled_at is not None and job["scheduled_at"] != scheduled_text):
+                    raise DomainError(ErrorCode.CONFLICT, "Idempotency key has a different dispatch schedule")
+                lease = self._read_lease(connection, project_id, existing["lease_id"])
+                if lease is None:
+                    raise DomainError(ErrorCode.LEASE_LOST, "Scheduled attempt lease is missing")
+                return ScheduledAttempt(
+                    project_id,
+                    existing["attempt_id"],
+                    f"dispatch:{existing['attempt_id']}",
+                    lease,
+                    AttemptState(existing["state"]),
+                    int(existing["version"]),
+                )
+
             run = connection.execute(
                 "SELECT project_id, state, version FROM runs WHERE run_id = ?", (run_id,)
             ).fetchone()
@@ -223,35 +256,6 @@ class Scheduler:
                 "cancelled",
             }:
                 raise DomainError(ErrorCode.CONFLICT, "Cannot schedule a terminal run or step")
-
-            existing = connection.execute(
-                """
-                SELECT * FROM attempts
-                WHERE project_id = ? AND idempotency_key = ?
-                """,
-                (project_id, idempotency_key),
-            ).fetchone()
-            if existing is not None:
-                if (
-                    existing["run_id"] != run_id
-                    or existing["step_id"] != step_id
-                    or existing["runner_id"] != runner_id
-                    or existing["actor_id"] != actor_id
-                ):
-                    raise DomainError(ErrorCode.CONFLICT, "Idempotency key targets another attempt")
-                lease = self._lease_from_row(connection, project_id, lease_id, attempt_id)
-                if lease is None:
-                    lease = self._read_lease(connection, project_id, existing["lease_id"])
-                if lease is None:
-                    raise DomainError(ErrorCode.LEASE_LOST, "Scheduled attempt lease is missing")
-                return ScheduledAttempt(
-                    project_id,
-                    existing["attempt_id"],
-                    f"dispatch:{existing['attempt_id']}",
-                    lease,
-                    AttemptState(existing["state"]),
-                    int(existing["version"]),
-                )
 
             active = connection.execute(
                 """
@@ -425,6 +429,11 @@ class Scheduler:
         if row is None:
             raise DomainError(ErrorCode.NOT_FOUND, "Attempt does not exist")
         state = AttemptState(row["state"])
+        if state is AttemptState.DISPATCHING and not row["external_handle"]:
+            self._set_attempt_state(row, AttemptState.UNKNOWN)
+            row = self.store.fetch_one("attempts", attempt_id)
+            assert row is not None
+            state = AttemptState.UNKNOWN
         if state is AttemptState.UNKNOWN:
             self._set_attempt_state(row, AttemptState.RECONCILING)
             row = self.store.fetch_one("attempts", attempt_id)
@@ -781,13 +790,6 @@ class Scheduler:
             int(row["fencing_token"]),
             row["expires_at"],
         )
-
-    @classmethod
-    def _lease_from_row(
-        cls, connection: sqlite3.Connection, project_id: str, lease_id: str, resource_id: str
-    ) -> Lease | None:
-        del resource_id
-        return cls._read_lease(connection, project_id, lease_id)
 
     def _acquire_lease(
         self,
