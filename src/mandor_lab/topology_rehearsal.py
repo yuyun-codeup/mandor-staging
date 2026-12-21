@@ -112,7 +112,7 @@ class FixtureEvent:
     def __post_init__(self) -> None:
         _validate_topology(self.observed)
         if not isinstance(self.action, Action):
-            raise ValueError("invalid_fixture_action")
+            raise TypeError("invalid_fixture_action")
         if self.marker is not None and not _valid_marker(self.marker):
             raise ValueError("invalid_observed_marker")
         if self.action is Action.ROLLBACK:
