@@ -7,7 +7,12 @@ from hashlib import sha256
 from tempfile import TemporaryDirectory
 
 from mandor_lab.artifacts.local import ArtifactRef, LocalArtifactStore
-from mandor_lab.object_storage import ArtifactIntegrityError, ArtifactNotFound, FakeObjectStorage
+from mandor_lab.object_storage import (
+    ArtifactHandle,
+    ArtifactIntegrityError,
+    ArtifactNotFound,
+    FakeObjectStorage,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,27 @@ def _metadata(ref: ArtifactRef) -> dict[str, str | None]:
     return {"classification": ref.classification, "producer_attempt_id": ref.producer_attempt_id}
 
 
+def verify_source_fixture_metadata(
+    project_id: str, source: LocalArtifactStore, entry: FixtureManifestEntry
+) -> None:
+    """Check one local sidecar without claiming the payload is present."""
+    if project_id != entry.project_id:
+        raise ArtifactNotFound("artifact was not found")
+    ref = entry.artifact
+    if source.get_metadata(ref) != ref:
+        raise ArtifactIntegrityError("fixture reference differs from the local manifest")
+
+
+def read_source_fixture(
+    project_id: str, source: LocalArtifactStore, entry: FixtureManifestEntry
+) -> bytes:
+    """Check both the sidecar and content of one project-local fixture."""
+    verify_source_fixture_metadata(project_id, source, entry)
+    payload = source.get_bytes(entry.artifact)
+    _verify_payload(entry.artifact, payload)
+    return payload
+
+
 def migrate_fixture(
     project_id: str,
     source: LocalArtifactStore,
@@ -38,13 +64,8 @@ def migrate_fixture(
     entry: FixtureManifestEntry,
 ) -> None:
     """Copy one verified reference from its project-specific local fixture store."""
-    if project_id != entry.project_id:
-        raise ArtifactNotFound("artifact was not found")
     ref = entry.artifact
-    if source.get_metadata(ref) != ref:
-        raise ArtifactIntegrityError("fixture reference differs from the local manifest")
-    payload = source.get_bytes(ref)
-    _verify_payload(ref, payload)
+    payload = read_source_fixture(project_id, source, entry)
     handle = target.put(
         project_id,
         payload,
@@ -56,10 +77,10 @@ def migrate_fixture(
         raise ArtifactIntegrityError("existing fake object has different fixture metadata")
 
 
-def rehearse_restore(
+def verify_object_fixture_metadata(
     project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
-) -> FixtureManifestEntry:
-    """Restore a finalized blob and its reference into a new, disposable local store."""
+) -> ArtifactHandle:
+    """Check finalized metadata without treating it as verified content."""
     if project_id != entry.project_id:
         raise ArtifactNotFound("artifact was not found")
     ref = entry.artifact
@@ -70,12 +91,29 @@ def rehearse_restore(
         or handle.size != ref.size_bytes
         or handle.content_type != ref.media_type
         or handle.metadata != _metadata(ref)
+        or handle.tombstoned
         or ref.uri != f"artifact://sha256/{ref.digest}"
     ):
         raise ArtifactIntegrityError("fake object differs from the restore manifest")
-    payload = source.get(project_id, ref.digest)
-    _verify_payload(ref, payload)
+    return handle
 
+
+def read_object_fixture(
+    project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
+) -> tuple[ArtifactHandle, bytes]:
+    """Check finalized metadata, size and digest before handing back fixture content."""
+    handle = verify_object_fixture_metadata(project_id, source, entry)
+    payload = source.get(project_id, entry.artifact.digest)
+    _verify_payload(entry.artifact, payload)
+    return handle, payload
+
+
+def rehearse_restore(
+    project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
+) -> FixtureManifestEntry:
+    """Restore a finalized blob and its reference into a new, disposable local store."""
+    ref = entry.artifact
+    handle, payload = read_object_fixture(project_id, source, entry)
     with TemporaryDirectory(prefix="mandor-artifact-fixture-") as directory:
         restored = LocalArtifactStore(directory)
         receipt = restored.put_bytes(
