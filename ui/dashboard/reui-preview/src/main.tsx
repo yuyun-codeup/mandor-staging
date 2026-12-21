@@ -17,6 +17,7 @@ function App() {
   const filtered = snapshot?.tasks.filter(({ title, description }) =>
     (title + " " + description).toLowerCase().includes(query),
   ) ?? [];
+  const attentionEvents = snapshot?.events.filter((event) => event.kind === "attempt.dead_lettered") ?? [];
   const pageCount = Math.ceil(filtered.length / pageSize);
 
   return (
@@ -77,16 +78,21 @@ function App() {
             </section>
             <section className="panel" aria-labelledby="attention-heading">
               <h2 id="attention-heading">Attention</h2>
-              <Alert variant="warning" role="note">
-                <AlertTitle>Dead-letter requires review</AlertTitle>
-                <AlertDescription>
-                  <p>A synthetic attempt stopped before completion.</p>
-                  <details>
-                    <summary>Attempt details</summary>
-                    <p>Fixture attempt att_019 has no completion report.</p>
-                  </details>
-                </AlertDescription>
-              </Alert>
+              {attentionEvents.length === 0 && (
+                <p className="muted">No attention events in this snapshot.</p>
+              )}
+              {attentionEvents.map((event) => (
+                <Alert key={event.id} variant="warning" role="note">
+                  <AlertTitle>Dead-letter requires review</AlertTitle>
+                  <AlertDescription>
+                    <details>
+                      <summary>Attempt details for {event.runId}</summary>
+                      <p>Attempt: {event.attemptId} · Event: {event.id}</p>
+                      <p>{event.reason}</p>
+                    </details>
+                  </AlertDescription>
+                </Alert>
+              ))}
             </section>
           </div>
 
