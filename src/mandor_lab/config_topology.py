@@ -12,7 +12,7 @@ def _declared_topology(revision: ConfigRevision) -> ReviewedTopology:
     """Decode the opt-in repository_topology_v1 config field, never the whole payload."""
     rows = revision.payload.get("repository_topology_v1")
     if not isinstance(rows, list):
-        raise ValueError("missing_or_invalid_topology_v1")
+        raise TypeError("missing_or_invalid_topology_v1")
     pins = []
     for row in rows:
         if not isinstance(row, dict) or row.keys() != {"key", "role", "ref", "head"}:
