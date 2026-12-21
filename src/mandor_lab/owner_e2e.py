@@ -38,6 +38,9 @@ _ATTEMPT = "fixture-attempt"
 _REVIEWER = "fixture-reviewer"
 _KEY = "fixture-dispatch"
 _EVENT = "fixture-publish"
+_ARTIFACT = "fixture-artifact"
+_GATE = "fixture-gate"
+_APPROVAL = "fixture-approval"
 _BASE = "fixture-base"
 _REVIEWED = "fixture-reviewed"
 _STAMP = "2000-01-01T00:00:00Z"
@@ -112,7 +115,7 @@ def _review(database, artifact):
         con.execute(
             "INSERT INTO artifacts(artifact_id, project_id, digest, size_bytes, media_type,"
             " backend, uri, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (_EVENT, _PROJECT, artifact.digest, artifact.size_bytes, artifact.media_type,
+            (_ARTIFACT, _PROJECT, artifact.digest, artifact.size_bytes, artifact.media_type,
              "local", artifact.uri, _STAMP),
         )
         con.execute(
@@ -120,7 +123,7 @@ def _review(database, artifact):
             INSERT INTO gates (gate_id, project_id, run_id, step_id, kind, required_role, state)
             VALUES (?, ?, ?, ?, 'review', 'reviewer', 'waiting')
             """,
-            ("fixture-gate", _PROJECT, _RUN, _STEP),
+            (_GATE, _PROJECT, _RUN, _STEP),
         )
         con.execute(
             """
@@ -132,31 +135,71 @@ def _review(database, artifact):
         )
     database.compare_and_set("tasks", _TASK, 3, {"state": "review"}, project_id=_PROJECT)
     database.compare_and_set(
-        "gates", "fixture-gate", 1, {"state": "approved", "reviewer_actor_id": _REVIEWER},
+        "gates", _GATE, 1, {"state": "approved", "reviewer_actor_id": _REVIEWER},
         project_id=_PROJECT,
     )
-    # The owner/reviewer is a fixed fixture, never an identity from a live service.
+    # This is a deliberately local fixture decision, not a live reviewer identity.
     with database.transaction() as con:
         con.execute(
             """
             INSERT INTO reviews (review_id, project_id, run_id, step_id, reviewer_actor_id,
                                  decision, payload_json, created_at)
-            VALUES (?, ?, ?, ?, ?, 'approved', '{}', ?)
+            VALUES (?, ?, ?, ?, ?, 'approved', ?, ?)
             """,
-            ("fixture-approval", _PROJECT, _RUN, _STEP, _REVIEWER, _STAMP),
+            (
+                _APPROVAL, _PROJECT, _RUN, _STEP, _REVIEWER,
+                json.dumps({"artifact_digest": artifact.digest, "reviewed_head": _REVIEWED}),
+                _STAMP,
+            ),
         )
-        review = con.execute(
+
+
+def _publish_reviewed(database, artifacts, scm):
+    """Consume persisted fixture evidence before the only fake SCM mutation."""
+    with database.transaction() as con:
+        evidence = con.execute(
             """
-            SELECT r.review_id, g.reviewer_actor_id
-            FROM reviews AS r JOIN gates AS g USING (project_id, run_id, step_id)
-            WHERE r.project_id = ? AND r.run_id = ? AND r.step_id = ?
-              AND r.decision = 'approved' AND g.state = 'approved'
-              AND g.reviewer_actor_id = r.reviewer_actor_id
+            SELECT r.review_id, r.decision, r.reviewer_actor_id, r.payload_json,
+                   p.reviewed_head, p.target_ref, a.digest, a.uri, a.size_bytes
+            FROM publish_operations AS p
+            JOIN runs AS n ON n.project_id = p.project_id AND n.task_id = p.task_id
+            JOIN steps AS s ON s.project_id = n.project_id AND s.run_id = n.run_id
+            JOIN reviews AS r ON r.project_id = s.project_id AND r.run_id = s.run_id
+                             AND r.step_id = s.step_id
+            JOIN gates AS g ON g.project_id = r.project_id AND g.run_id = r.run_id
+                           AND g.step_id = r.step_id
+            JOIN artifacts AS a ON a.project_id = r.project_id
+            WHERE p.project_id = ? AND p.publish_operation_id = ? AND p.state = 'queued'
+              AND r.review_id = ? AND r.decision = 'approved'
+              AND g.gate_id = ? AND g.state = 'approved' AND g.reviewer_actor_id = r.reviewer_actor_id
+              AND a.artifact_id = ?
             """,
-            (_PROJECT, _RUN, _STEP),
+            (_PROJECT, _EVENT, _APPROVAL, _GATE, _ARTIFACT),
         ).fetchone()
-        _check(review is not None, "explicit_fixture_review")
-        return review
+        if evidence is None:
+            raise DomainError(ErrorCode.POLICY_FAILED, "Required fixture review is missing")
+        expected = {"artifact_digest": evidence["digest"], "reviewed_head": evidence["reviewed_head"]}
+        try:
+            approved = json.loads(evidence["payload_json"])
+        except (TypeError, ValueError):
+            raise DomainError(ErrorCode.POLICY_FAILED, "Invalid fixture review evidence") from None
+        if approved != expected:
+            raise DomainError(ErrorCode.POLICY_FAILED, "Fixture review evidence does not match")
+        artifact = artifacts.get_metadata(evidence["digest"])
+        content = artifacts.get_bytes(artifact)
+        if (
+            artifact.uri != evidence["uri"]
+            or artifact.producer_attempt_id != _ATTEMPT
+            or len(content) != evidence["size_bytes"]
+        ):
+            raise DomainError(ErrorCode.POLICY_FAILED, "Fixture artifact evidence does not match")
+    return FakePublisher(scm).publish(
+        PublishRequest(
+            approved["reviewed_head"], _BASE, "fixture", evidence["target_ref"],
+            evidence["decision"] == "approved", reviewer_actor_id=evidence["reviewer_actor_id"],
+            approval_id=evidence["review_id"],
+        )
+    )
 
 
 def _record_outcome(database, reviewer, artifact):
@@ -213,20 +256,15 @@ def _happy_path(directory):
         _check(artifact_store.get_bytes(artifact) == output, "artifact_roundtrip")
         database.compare_and_set("steps", _STEP, 2, {"state": "succeeded"}, project_id=_PROJECT)
         database.compare_and_set("runs", _RUN, 1, {"state": "succeeded"}, project_id=_PROJECT)
-        review = _review(database, artifact)
+        _review(database, artifact)
         scm = LocalScm()
         scm.set_head("fixture", "fixture-ref", _BASE)
-        publisher = FakePublisher(scm)
-        published = publisher.publish(
-            PublishRequest(_REVIEWED, _BASE, "fixture", "fixture-ref", True,
-                           reviewer_actor_id=review["reviewer_actor_id"],
-                           approval_id=review["review_id"])
-        )
+        published = _publish_reviewed(database, artifact_store, scm)
         _check(
             published.published_head == scm.current_head("fixture", "fixture-ref") == _REVIEWED,
             "reviewed_head",
         )
-        _record_outcome(database, review["reviewer_actor_id"], artifact)
+        _record_outcome(database, published.reviewer_actor_id, artifact)
     with SQLiteStore.open(path) as reopened:
         for table, row_id, state in (
             ("attempts", _ATTEMPT, "succeeded"), ("steps", _STEP, "succeeded"),
@@ -235,7 +273,7 @@ def _happy_path(directory):
         ):
             row = reopened.fetch_one(table, row_id)
             _check(row is not None and row["state"] == state, "persisted_lifecycle")
-        ref = reopened.fetch_one("artifacts", _EVENT)
+        ref = reopened.fetch_one("artifacts", _ARTIFACT)
         _check(
             ref is not None and ref["digest"] == artifact.digest
             and artifact_store.get_bytes(artifact) == output,
@@ -317,10 +355,54 @@ def _denial(directory):
     _must_deny(ErrorCode.ARTIFACT_MISSING, lambda: artifacts.get_bytes("0" * 64))
 
 
+def _review_binding_denials(directory):
+    artifacts = LocalArtifactStore(directory / "artifacts")
+    empty_artifacts = LocalArtifactStore(directory / "empty-artifacts")
+    scm = LocalScm()
+    scm.set_head("fixture", "fixture-ref", _BASE)
+    with SQLiteStore.open() as database:
+        scheduler, _ = _schedule(database)
+        dispatcher = FakeDispatcher()
+        _check(
+            scheduler.dispatch_attempt(_ATTEMPT, dispatcher) is AttemptState.DISPATCHED,
+            "dispatch",
+        )
+        output = _finish_attempt(scheduler, dispatcher)
+        artifact = artifacts.put_bytes(output, producer_attempt_id=_ATTEMPT)
+        _review(database, artifact)
+        for digest, head in (("0" * 64, _REVIEWED), (artifact.digest, "fixture-other-head")):
+            with database.transaction() as con:
+                con.execute(
+                    "UPDATE reviews SET payload_json = ? WHERE project_id = ? AND review_id = ?",
+                    (json.dumps({"artifact_digest": digest, "reviewed_head": head}),
+                     _PROJECT, _APPROVAL),
+                )
+            _must_deny(ErrorCode.POLICY_FAILED, lambda: _publish_reviewed(database, artifacts, scm))
+            _check(scm.current_head("fixture", "fixture-ref") == _BASE, "review_mismatch_no_publish")
+        with database.transaction() as con:
+            con.execute(
+                "UPDATE reviews SET payload_json = ? WHERE project_id = ? AND review_id = ?",
+                (json.dumps({"artifact_digest": artifact.digest, "reviewed_head": _REVIEWED}),
+                 _PROJECT, _APPROVAL),
+            )
+        # Keep the valid DB record but supply an independent store with no matching content.
+        _must_deny(
+            ErrorCode.ARTIFACT_MISSING, lambda: _publish_reviewed(database, empty_artifacts, scm)
+        )
+        operation = database.fetch_one("publish_operations", _EVENT)
+        _check(
+            scm.current_head("fixture", "fixture-ref") == _BASE
+            and operation is not None and operation["state"] == "queued"
+            and database.fetch_one("outbox_events", _EVENT) is None,
+            "missing_artifact_no_publish",
+        )
+
+
 _SCENARIOS = {
     "owner_task_to_reviewed_publish": _happy_path,
     "dispatch_retry_and_reconcile": _recovery,
     "publish_and_artifact_denials": _denial,
+    "review_binding_denials": _review_binding_denials,
 }
 
 
