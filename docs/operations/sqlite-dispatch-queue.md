@@ -34,8 +34,10 @@ CI repo menjalankan tes ini bersama regresi lain.
 `SQLiteDispatchQueue` mengikat satu proyek dan owner tepercaya dari pemanggil
 lokal. Ia tidak menyediakan endpoint jaringan atau menerima principal dari luar.
 Sewaktu klaim, transaksi SQLite memakai `BEGIN IMMEDIATE`; tabel jobs menyimpan
-lease/fence khusus job. Lease job untuk kepemilikan antrean tidak mengambil alih
-lease attempt Scheduler. Tidak ada ack yang dianggap sukses setelah fence atau
+lease/fence khusus job. Claim job tidak menimpa lease attempt yang masih aktif.
+Sebelum memproses fixture, worker dengan klaim job yang masih sah boleh
+memulihkan lease attempt yang sudah kedaluwarsa dengan fence baru, tanpa
+mengubah state UNKNOWN menjadi pending. Tidak ada ack yang dianggap sukses setelah fence atau
 scope tidak berlaku; lease tetap hidup selama jendela replay. Job retry dapat
 diklaim kembali setelah jendela itu berakhir. Batas 32 adalah batas batch
 fungsional, bukan pengukuran kapasitas atau SLA. Pengukuran SQLite dan

@@ -153,10 +153,13 @@ class SQLiteDispatchQueue:
         """Use the existing scheduler with its deterministic, non-network dispatcher."""
         if not isinstance(dispatcher, FakeDispatcher):
             raise TypeError("the local dispatch queue requires a fake dispatcher")
-        with self.store.transaction() as connection:
-            row = self._require(connection, claim, datetime.now(UTC))
-        attempt = AttemptState(row["attempt_state"])
-        action = _action(attempt, row["job_state"])
+        now = datetime.now(UTC)
+        with self.store.transaction(immediate=True) as connection:
+            row = self._require(connection, claim, now)
+            attempt = AttemptState(row["attempt_state"])
+            action = _action(attempt, row["job_state"])
+            if attempt is AttemptState.PENDING or attempt in _RECONCILE:
+                self._recover_attempt_lease(connection, claim, now)
         if action is DispatchAction.RECONCILE:
             return self.scheduler.reconcile_attempt(claim.attempt_id, dispatcher)
         if action is DispatchAction.DISPATCH:
@@ -197,6 +200,37 @@ class SQLiteDispatchQueue:
                 self._require(connection, claim, now)
         return DispatchAck(result.result["job_id"], result.result["state"], result.replayed)
 
+    def _recover_attempt_lease(
+        self, connection: sqlite3.Connection, claim: DispatchClaim, now: datetime,
+    ) -> None:
+        """Refresh an expired attempt fence only under a verified current job claim."""
+        lease = connection.execute(
+            """
+            SELECT l.lease_id, l.fencing_token, l.expires_at FROM attempts a
+            JOIN leases l ON l.project_id = a.project_id AND l.resource_type = 'attempt'
+                AND l.resource_id = a.attempt_id AND l.lease_id = a.lease_id
+                AND l.fencing_token = a.fencing_token
+            WHERE a.project_id = ? AND a.attempt_id = ?
+            """,
+            (self.project_id, claim.attempt_id),
+        ).fetchone()
+        if lease is None:
+            raise DomainError(ErrorCode.LEASE_LOST, "Dispatch attempt lease unavailable")
+        if _time(datetime.fromisoformat(lease["expires_at"])) > _time(now):
+            return
+        previous = int(lease["fencing_token"])
+        connection.execute(
+            "UPDATE leases SET owner_id = ?, fencing_token = ?, expires_at = ?, version = version + 1 "
+            "WHERE lease_id = ? AND project_id = ? AND fencing_token = ?",
+            (self.owner_id, previous + 1, _time(now + self.scheduler.lease_ttl),
+             lease["lease_id"], self.project_id, previous),
+        )
+        connection.execute(
+            "UPDATE attempts SET fencing_token = ?, version = version + 1 "
+            "WHERE attempt_id = ? AND project_id = ? AND lease_id = ? AND fencing_token = ?",
+            (previous + 1, claim.attempt_id, self.project_id, lease["lease_id"], previous),
+        )
+
     def _require(
         self, connection: sqlite3.Connection, claim: DispatchClaim, now: datetime,
     ) -> sqlite3.Row:
@@ -215,7 +249,8 @@ class SQLiteDispatchQueue:
             (self.project_id, claim.job_id, claim.attempt_id, claim.lease_id, claim.fence, self.owner_id),
         ).fetchone()
         if (
-            claim.project_id != self.project_id or claim.owner_id != self.owner_id or row is None
+            claim.project_id != self.project_id or claim.owner_id != self.owner_id
+            or type(claim.fence) is not int or claim.fence < 1 or row is None
             or _time(datetime.fromisoformat(row["expires_at"])) <= stamp
         ):
             raise DomainError(ErrorCode.LEASE_LOST, "Dispatch claim is missing, expired, or fenced")

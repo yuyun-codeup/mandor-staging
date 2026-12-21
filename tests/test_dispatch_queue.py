@@ -192,6 +192,9 @@ def test_reclaimed_unknown_dispatch_observes_only_even_when_result_missing(tmp_p
         assert local.perform_fake(second, dispatcher) is AttemptState.RECONCILING
         assert local.acknowledge(second, idempotency_key="observe-missing", now=second_at).state == "unknown"
         assert dispatcher.launch_calls == dispatcher.observe_calls == 1
+        with store.transaction(immediate=True) as connection:
+            connection.execute("UPDATE leases SET expires_at = ? WHERE lease_id = ?",
+                               ((now - TTL).isoformat().replace("+00:00", "Z"), scheduled.lease.lease_id))
 
     with SQLiteStore.open(path) as store:
         local = queue(store, owner="worker-c")
@@ -202,6 +205,7 @@ def test_reclaimed_unknown_dispatch_observes_only_even_when_result_missing(tmp_p
         assert local.perform_fake(third, dispatcher) is AttemptState.SUCCEEDED
         receipt = local.acknowledge(third, idempotency_key="observe-found", now=third_at)
         assert receipt.state == "succeeded"
-        assert store.fetch_one("attempts", scheduled.attempt_id)["state"] == "succeeded"
+        attempt = store.fetch_one("attempts", scheduled.attempt_id)
+        assert attempt["state"] == "succeeded" and attempt["fencing_token"] == 2
         assert dispatcher.launch_calls == 1 and dispatcher.observe_calls == 2
         assert not local.claim(limit=1, now=third_at + TTL, ttl=TTL)
