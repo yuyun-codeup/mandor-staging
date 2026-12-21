@@ -45,7 +45,7 @@ def _head(value: object) -> str | None:
 
 
 def _instant(value: str) -> datetime:
-    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    moment = datetime.fromisoformat(value)
     if moment.utcoffset() is None:
         raise ValueError("operator snapshot timestamp must include a UTC offset")
     return moment.astimezone(UTC)
