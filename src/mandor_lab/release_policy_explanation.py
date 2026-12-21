@@ -116,7 +116,7 @@ def _review_evidence(review: object) -> Reason | None:
     if author == reviewer:
         return Reason.REVIEWER_NOT_INDEPENDENT
     if not isinstance(data["role"], str):
-        raise ValueError("unexpected reviewer role")
+        raise TypeError("unexpected reviewer role")
     try:
         allowed = role_allows(Role(data["role"]), "review")
     except ValueError:

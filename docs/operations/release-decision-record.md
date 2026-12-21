@@ -6,6 +6,8 @@ Salin formulir kosong ini ke catatan perubahan **dengan akses terbatas**. Satu c
 
 Untuk memeriksa **baris Fixture CI saja**, gunakan [validator paket bukti sintetis](release-fixture/README.md). Hasil valid tetap HOLD dan tidak membuktikan staging atau pilot provider.
 
+Untuk latihan insiden tanpa tindakan produksi, jalankan [tabletop operator rilis](release-incident-tabletop.md). Timeline simulasi dan penerimaan reviewer fixture bukan sign-off.
+
 ## Kandidat dan penanggung jawab
 
 - Kandidat (commit SHA lengkap, digest artefak, revisi konfigurasi, versi skema):
