@@ -59,9 +59,8 @@ def verify_bundle(root: Path) -> str:
 class PreviewHandler(SimpleHTTPRequestHandler):
     """Read-only static asset serving; never expose directory listings."""
 
-    def list_directory(self, path: str):
+    def list_directory(self, path: str) -> None:
         self.send_error(404, "Directory listing disabled")
-        return None
 
     def end_headers(self) -> None:
         self.send_header(

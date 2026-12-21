@@ -86,8 +86,6 @@ def build(output: Path) -> None:
     node_version = _version(node, "--version")
     if int(node_version.removeprefix("v").split(".")[0]) != 24:
         raise ValueError("the verified preview build requires Node 24")
-    if sys.version_info < (3, 11):
-        raise ValueError("Python 3.11 or later is required")
 
     with tempfile.TemporaryDirectory(prefix=".mandor-preview-build-", dir=output.parent) as temporary:
         workspace = Path(temporary)

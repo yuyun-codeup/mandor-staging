@@ -35,47 +35,51 @@ def verify_negative_bundle(bundle: Path) -> None:
             assert "Preview unavailable:" in result.stderr
 
 
+def check_browser_view(browser, origin: str, output: Path, name: str, width: int, height: int) -> None:
+    context = browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
+    unexpected = []
+
+    def route_check(route):
+        request = route.request
+        if (request.method != "GET" or not request.url.startswith(origin)
+                or request.resource_type not in {"document", "script", "stylesheet", "image"}):
+            unexpected.append("Unexpected origin, method, or runtime data request")
+            route.abort()
+            return
+        route.continue_()
+
+    context.route("**/*", route_check)
+    page = context.new_page()
+    page.on("pageerror", lambda error: unexpected.append(str(error)))
+    page.on("console", lambda message: unexpected.append(message.text)
+            if message.type == "error" else None)
+    response = page.goto(origin, wait_until="load")
+    assert response is not None and response.status == 200
+    assert "connect-src 'none'" in response.headers["content-security-policy"]
+    expect(page.get_by_role("heading", name="Operator dashboard")).to_be_visible()
+    picker = page.get_by_role("combobox", name="View state")
+    page.keyboard.press("Tab")
+    expect(picker).to_be_focused()
+    picker.select_option("incident")
+    expect(page.get_by_text("UNKNOWN dispatch outcome")).to_be_visible()
+    page.screenshot(path=output / f"{name}-overview-incident.png", full_page=True)
+    button = page.get_by_role("navigation", name="Operator views").get_by_role("button", name="Review and publish")
+    button.press("Enter")
+    expect(page.get_by_text("Target drift detected")).to_be_visible()
+    expect(page.get_by_role("button", name="Approve publish")).to_be_disabled()
+    page.screenshot(path=output / f"{name}-review-incident.png", full_page=True)
+    picker.select_option("denied")
+    expect(page.get_by_role("alert").get_by_text("Permission denied", exact=True)).to_be_visible()
+    expect(page.locator("#operator-records")).to_have_count(0)
+    assert not unexpected, unexpected
+    for inaccessible in ("manifest.json", "notices/index.json", "OWNER-QUICKSTART.md", "assets/"):
+        assert context.request.get(origin + inaccessible).status == 404
+    context.close()
+
+
 def check_browser(browser, origin: str, output: Path) -> None:
     for name, (width, height) in VIEWPORTS.items():
-        context = browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
-        unexpected = []
-
-        def route_check(route):
-            request = route.request
-            if (request.method != "GET" or not request.url.startswith(origin)
-                    or request.resource_type not in {"document", "script", "stylesheet", "image"}):
-                unexpected.append("Unexpected origin, method, or runtime data request")
-                route.abort()
-                return
-            route.continue_()
-
-        context.route("**/*", route_check)
-        page = context.new_page()
-        page.on("pageerror", lambda error: unexpected.append(str(error)))
-        page.on("console", lambda message: unexpected.append(message.text)
-                if message.type == "error" else None)
-        response = page.goto(origin, wait_until="load")
-        assert response is not None and response.status == 200
-        assert "connect-src 'none'" in response.headers["content-security-policy"]
-        expect(page.get_by_role("heading", name="Operator dashboard")).to_be_visible()
-        picker = page.get_by_role("combobox", name="View state")
-        page.keyboard.press("Tab")
-        expect(picker).to_be_focused()
-        picker.select_option("incident")
-        expect(page.get_by_text("UNKNOWN dispatch outcome")).to_be_visible()
-        page.screenshot(path=output / f"{name}-overview-incident.png", full_page=True)
-        button = page.get_by_role("navigation", name="Operator views").get_by_role("button", name="Review and publish")
-        button.press("Enter")
-        expect(page.get_by_text("Target drift detected")).to_be_visible()
-        expect(page.get_by_role("button", name="Approve publish")).to_be_disabled()
-        page.screenshot(path=output / f"{name}-review-incident.png", full_page=True)
-        picker.select_option("denied")
-        expect(page.get_by_text("Permission denied", exact=True)).to_be_visible()
-        expect(page.locator("#operator-records")).to_have_count(0)
-        assert not unexpected, unexpected
-        for inaccessible in ("manifest.json", "notices/index.json", "OWNER-QUICKSTART.md", "assets/"):
-            assert context.request.get(origin + inaccessible).status == 404
-        context.close()
+        check_browser_view(browser, origin, output, name, width, height)
 
 
 def launch_and_check(bundle: Path, output: Path) -> str:
