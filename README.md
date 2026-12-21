@@ -1,50 +1,58 @@
-# Mandor 2 Staging
+# Mandor
 
-Repository implementasi Mandor 2 pada fase private/staging.
+Mandor adalah control plane untuk mengoordinasikan task, runner, review, dan
+recovery. Repositori publik ini berisi implementasi, tes, dan dokumentasi Mandor.
+Mulai dari [roadmap publik #2](https://github.com/yuyun-codeup/mandor-staging/issues/2)
+untuk melihat cakupan pekerjaan.
 
-## Source of truth
+## Buka preview ReUI
 
-Desain, ADR, dan acceptance contract berada di repository private
-[yuyun-codeup/mandor-workspace](https://github.com/yuyun-codeup/mandor-workspace).
-Repository ini berisi source code, test, dan konfigurasi runtime. Produk lama
-tidak menjadi target perubahan.
+[Panduan preview pemilik](docs/owner-preview.md) menunjukkan cara build dari
+checkout dan membuka dashboard interaktif read-only di **http://127.0.0.1:8765/**.
+Coba overview, detail task/run, review/publish, serta audit/outbox/dead letter
+dengan data sintetis. Aksi yang memerlukan otorisasi dinonaktifkan.
 
-## Fase 0/1
+Jika ingin melewati build, buka workflow
+[Owner fixture preview QA](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-preview-qa.yml).
+Pada run yang hijau untuk commit yang diinginkan, pilih **`mandor-owner-preview-*`**,
+ZIP yang berisi dashboard dan launcher. Unduhan CI dapat kedaluwarsa; jika tidak
+tersedia, ikuti langkah build lokal di panduan.
 
-Implementasi awal dibatasi pada satu project, satu primary repository, SQLite,
-fake/local adapters, dan human publish gate. Provider nyata, cloud runner,
-dashboard produksi, dan public publish ditunda sampai acceptance contract lulus.
+## Jalankan paket uji sintetis
 
-Target vertical slice:
+[Panduan dan matriks 13 grup uji](docs/qa/owner-feature-pack.md) memuat setup untuk
+Linux/macOS dan pilihan uji per fitur. Setelah setup, dari checkout bersih:
 
-```text
-task -> claim -> run -> fake attempt -> artifacts -> review
-     -> human approval -> fake/local publish -> audit/outbox -> restart recovery
+```sh
+python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
 ```
 
-Semua core test harus berjalan tanpa network, credential, atau provider account.
+Workflow [Owner feature test pack](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-feature-pack.yml)
+menyimpan **`mandor-owner-feature-pack-*`**, arsip **laporan JSON**, bukan ZIP
+preview yang bisa dijalankan. Laporan mencatat SHA, run ID, grup yang
+lulus/gagal/dilewati, dan gate yang masih pending. Bila artefak sudah kedaluwarsa,
+jalankan ulang perintah lokal; matriks tetap tersedia di repositori.
+
+## Staging, provider nyata, dan rilis: HOLD
+
+[#27](https://github.com/yuyun-codeup/mandor-staging/issues/27) dan
+[#72](https://github.com/yuyun-codeup/mandor-staging/issues/72) selesai untuk
+dashboard **fixture**. Preview dan CI hijau tidak membuktikan rollout dashboard,
+rehearsal staging [#12](https://github.com/yuyun-codeup/mandor-staging/issues/12)
+dan [#53](https://github.com/yuyun-codeup/mandor-staging/issues/53), atau
+uji provider nyata [#13](https://github.com/yuyun-codeup/mandor-staging/issues/13).
+Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
+[panduan readiness](docs/production-readiness.md) untuk syarat dan sign-off terpisah.
 
 ## Development
 
-Setelah environment Python 3.11 aktif:
+Dengan Python 3.11+:
 
-```bash
+```sh
 python -m pip install -e ".[dev]"
-pytest
+python -m pytest
 ruff check .
 ```
 
-Foundation fixture dan transition tests menjadi gate sebelum storage atau adapter
-provider dikembangkan. Merge memerlukan hasil CI hijau pada commit yang sedang
-direview.
-
-Domain tidak boleh mengimpor adapter provider. Perubahan implementasi mengikuti
-contract dan acceptance test pada workspace desain.
-
-## Dashboard operator (local/fake)
-
-Mulai dari [panduan uji pemilik](docs/owner-preview.md) untuk build bersih atau
-bundle CI yang dapat dibuka di loopback. Gunakan [dashboard ReUI read-only](ui/dashboard/reui-preview/README.md) untuk
-menjelajahi gambaran proyek sintetis, antrean, detail run/task, audit, dan
-kasus UNKNOWN/dead-letter. Jalankan build lokal lalu buka lewat loopback. Ini
-adalah titik masuk dashboard untuk #72, bukan rollout #27 atau uji staging.
+Tes inti menggunakan fixture tanpa akun provider atau kredensial. Instalasi
+dependensi dilakukan terpisah dari eksekusi fitur.

@@ -1,7 +1,10 @@
 # Mandor operator dashboard · ReUI (#27)
 
-Gunakan halaman utama ini untuk membangun dan meninjau seluruh dashboard lokal.
-Dari root repo, gunakan Python 3.11+ dan Node 24:
+Untuk launcher dengan pemeriksaan manifest atau ZIP preview CI, gunakan
+[panduan preview ReUI pemilik](../../../docs/owner-preview.md). Langkah
+build langsung di bawah ini juga membuka dashboard Mandor dengan data
+sintetis, tanpa rollout atau koneksi provider. Dari root repo, siapkan
+Python 3.11+ dan Node 24:
 
 ```bash
 python -m pip install -e .
@@ -38,10 +41,12 @@ filter/paginasi browser dibatasi snapshot 64 maksimum per koleksi. Query
 
 ## Visual review
 
-Workflow **ReUI component preview QA** menjalankan build dan merender entry point
+Workflow [ReUI component preview QA](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/dashboard-reui-qa.yml)
+menjalankan build dan merender entry point
 utama dengan Chromium, serta mengunggah PNG per view/viewport/state di folder
 `operator/`, bersama manifest SHA, browser, viewport, state dan deviasi.
-Instal Playwright 1.56.0 serta paket Chromium untuk menjalankan lokal:
+Artefak visual CI dapat kedaluwarsa. Untuk membuat ulang secara lokal,
+instal Playwright 1.56.0 serta paket Chromium, lalu jalankan:
 `python tools/check_operator_dashboard.py --output /tmp/mandor-operator`.
 
 Screenshot berasal dari render fixture, bukan desain statis atau evidence
@@ -110,4 +115,5 @@ adalah konteks sintetis UI terpisah, bukan keluaran query tersebut.
 
 Batas verifikasi: ini membuktikan fitur operator **lokal dan read-only**.
 Screenshot sintetis bukan bukti staging, aksesibilitas seluruh produk, maupun
-sign-off. Integrasi dashboard penuh #27 dan gerbang staging #12 tetap terpisah.
+sign-off. #27 dan #72 selesai untuk dashboard fixture. Gerbang #12/#53
+dan rollout dashboard tetap terpisah.
