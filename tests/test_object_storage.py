@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -48,7 +48,7 @@ def test_project_scope_and_idempotent_put_are_enforced() -> None:
 
 
 def test_retention_hold_and_tombstone_lifecycle() -> None:
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     current = [now]
     store = FakeObjectStorage(clock=lambda: current[0])
     retained = store.put(
