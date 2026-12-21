@@ -1,0 +1,152 @@
+:root {
+  color-scheme: dark;
+  --reui-bg: #0a0f1c;
+  --reui-surface: #111827;
+  --reui-surface-raised: #172033;
+  --reui-border: #26324a;
+  --reui-text: #f4f7fb;
+  --reui-muted: #93a0b8;
+  --reui-brand: #8b7cf6;
+  --reui-brand-bright: #a99cff;
+  --reui-success: #40d6a2;
+  --reui-warning: #f4bb62;
+  --reui-info: #6bb6ff;
+  --reui-danger: #ff7e8d;
+  --reui-radius-lg: 20px;
+  --reui-radius-md: 12px;
+  --reui-shadow: 0 18px 50px rgba(0, 0, 0, .22);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: radial-gradient(circle at 18% -10%, rgba(139,124,246,.18), transparent 34%), var(--reui-bg);
+  color: var(--reui-text);
+  min-width: 320px;
+}
+button, input { font: inherit; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+code { color: var(--reui-brand-bright); font-size: .88em; }
+
+.reui-app-shell { display: flex; min-height: 100vh; }
+.reui-sidebar {
+  background: rgba(17, 24, 39, .82);
+  border-right: 1px solid var(--reui-border);
+  display: flex; flex-direction: column; gap: 36px;
+  padding: 28px 20px; width: 248px; flex-shrink: 0;
+}
+.reui-brand { align-items: center; display: flex; gap: 12px; }
+.reui-brand-mark {
+  align-items: center; background: linear-gradient(135deg, var(--reui-brand), #5a48d7);
+  border-radius: 12px; display: inline-flex; font-weight: 800; height: 40px; justify-content: center; width: 40px;
+}
+.reui-brand strong, .reui-brand small { display: block; }
+.reui-brand small { color: var(--reui-muted); font-size: .72rem; margin-top: 3px; }
+.reui-nav { display: grid; gap: 8px; }
+.reui-nav-item { border-radius: 10px; color: var(--reui-muted); padding: 11px 14px; transition: background .2s, color .2s; }
+.reui-nav-item:hover, .reui-nav-item:focus-visible, .reui-nav-item.is-active { background: rgba(139,124,246,.14); color: var(--reui-text); outline: none; }
+.reui-nav-item.is-active { box-shadow: inset 3px 0 var(--reui-brand); }
+.reui-sidebar-footer { align-items: center; color: var(--reui-muted); display: flex; font-size: .76rem; gap: 8px; margin-top: auto; }
+.reui-status-dot { border-radius: 50%; height: 8px; width: 8px; }
+.reui-status-dot--healthy { background: var(--reui-success); box-shadow: 0 0 0 4px rgba(64,214,162,.12); }
+
+.reui-main { flex: 1; max-width: 1440px; padding: 32px clamp(20px, 4vw, 64px); }
+.reui-topbar, .reui-panel-heading, .reui-footer, .reui-hero-health { align-items: center; display: flex; justify-content: space-between; gap: 20px; }
+.reui-topbar { margin-bottom: 32px; }
+.reui-topbar h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -.04em; margin: 4px 0 0; }
+.reui-topbar-actions { align-items: center; display: flex; gap: 12px; }
+.reui-eyebrow { color: var(--reui-muted); font-size: .7rem; font-weight: 700; letter-spacing: .12em; margin: 0; text-transform: uppercase; }
+.reui-pill { border: 1px solid var(--reui-border); border-radius: 999px; color: var(--reui-muted); font-size: .68rem; font-weight: 800; letter-spacing: .08em; padding: 7px 10px; }
+.reui-icon-button, .reui-avatar { background: var(--reui-surface); border: 1px solid var(--reui-border); color: var(--reui-text); }
+.reui-icon-button { border-radius: 10px; height: 38px; width: 38px; }
+.reui-avatar { border-radius: 50%; font-size: .7rem; font-weight: 800; height: 38px; width: 38px; }
+
+.reui-hero { align-items: center; background: linear-gradient(135deg, rgba(139,124,246,.18), rgba(17,24,39,.55)); border: 1px solid rgba(139,124,246,.22); border-radius: var(--reui-radius-lg); display: flex; justify-content: space-between; margin-bottom: 20px; overflow: hidden; padding: clamp(24px, 5vw, 40px); position: relative; }
+.reui-hero::after { border: 1px solid rgba(169,156,255,.15); border-radius: 50%; content: ""; height: 260px; position: absolute; right: -90px; top: -110px; width: 260px; }
+.reui-hero h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); letter-spacing: -.04em; margin: 8px 0; position: relative; z-index: 1; }
+.reui-muted { color: var(--reui-muted); margin: 0; }
+.reui-hero-health { flex-shrink: 0; position: relative; z-index: 1; }
+.reui-health-ring { align-items: center; border: 5px solid var(--reui-success); border-left-color: rgba(64,214,162,.25); border-radius: 50%; display: flex; font-size: 1rem; font-weight: 800; height: 72px; justify-content: center; margin-right: 12px; width: 72px; }
+.reui-hero-health strong, .reui-hero-health small { display: block; }
+.reui-hero-health small { color: var(--reui-muted); font-size: .75rem; margin-top: 5px; }
+
+.reui-card-grid { display: grid; gap: 16px; grid-template-columns: repeat(4, 1fr); margin-bottom: 20px; }
+.reui-card { background: rgba(17,24,39,.86); border: 1px solid var(--reui-border); border-radius: var(--reui-radius-lg); box-shadow: var(--reui-shadow); }
+.reui-metric-card { padding: 22px; }
+.reui-card-label { color: var(--reui-muted); display: block; font-size: .78rem; }
+.reui-metric-value { display: block; font-size: 2rem; letter-spacing: -.05em; margin: 9px 0 7px; }
+.reui-metric-value--warning { color: var(--reui-warning); }
+.reui-trend { font-size: .72rem; }
+.reui-trend--positive { color: var(--reui-success); }
+.reui-trend--neutral { color: var(--reui-muted); }
+.reui-trend--warning { color: var(--reui-warning); }
+
+.reui-content-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .9fr); margin-bottom: 20px; }
+.reui-panel { padding: 24px; }
+.reui-panel h2 { font-size: 1.08rem; letter-spacing: -.02em; margin: 5px 0 0; }
+.reui-button, .reui-text-button { border: 0; }
+.reui-button--ghost { background: transparent; border: 1px solid var(--reui-border); border-radius: 9px; color: var(--reui-muted); padding: 8px 11px; }
+.reui-button--ghost:hover, .reui-button--ghost:focus-visible { border-color: var(--reui-brand); color: var(--reui-text); outline: none; }
+.reui-table-wrap { overflow-x: auto; }
+.reui-table { border-collapse: collapse; margin-top: 18px; min-width: 520px; width: 100%; }
+.reui-table th, .reui-table td { border-bottom: 1px solid rgba(38,50,74,.65); padding: 14px 8px; text-align: left; }
+.reui-table th { color: var(--reui-muted); font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.reui-table td { font-size: .84rem; }
+.reui-table td:first-child { color: var(--reui-brand-bright); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; }
+.reui-status { border-radius: 999px; display: inline-flex; font-size: .68rem; font-weight: 800; padding: 6px 9px; }
+.reui-status--success { background: rgba(64,214,162,.12); color: var(--reui-success); }
+.reui-status--running { background: rgba(107,182,255,.12); color: var(--reui-info); }
+.reui-status--unknown { background: rgba(244,187,98,.12); color: var(--reui-warning); }
+
+.reui-count-badge { align-items: center; background: rgba(244,187,98,.13); border-radius: 50%; color: var(--reui-warning); display: inline-flex; font-size: .72rem; font-weight: 800; height: 26px; justify-content: center; width: 26px; }
+.reui-alert { border-radius: var(--reui-radius-md); display: flex; gap: 12px; margin-top: 16px; padding: 14px; }
+.reui-alert--warning { background: rgba(244,187,98,.09); border: 1px solid rgba(244,187,98,.2); }
+.reui-alert--info { background: rgba(107,182,255,.08); border: 1px solid rgba(107,182,255,.18); }
+.reui-alert-icon { align-items: center; border: 1px solid currentColor; border-radius: 50%; display: inline-flex; flex-shrink: 0; font-size: .72rem; font-weight: 800; height: 22px; justify-content: center; width: 22px; }
+.reui-alert--warning .reui-alert-icon { color: var(--reui-warning); }
+.reui-alert--info .reui-alert-icon { color: var(--reui-info); }
+.reui-alert strong { font-size: .8rem; }
+.reui-alert p { color: var(--reui-muted); font-size: .76rem; line-height: 1.5; margin: 6px 0; }
+.reui-text-button { background: transparent; color: var(--reui-brand-bright); font-size: .74rem; padding: 0; }
+.reui-text-button:hover, .reui-text-button:focus-visible { text-decoration: underline; outline: none; }
+
+.reui-search input { background: var(--reui-bg); border: 1px solid var(--reui-border); border-radius: 9px; color: var(--reui-text); padding: 9px 12px; width: 190px; }
+.reui-search input:focus { border-color: var(--reui-brand); outline: 2px solid rgba(139,124,246,.2); }
+.reui-task-list { display: grid; gap: 10px; margin-top: 18px; }
+.reui-task { align-items: center; border: 1px solid var(--reui-border); border-radius: var(--reui-radius-md); display: flex; gap: 14px; justify-content: space-between; padding: 15px; }
+.reui-task:hover { border-color: rgba(139,124,246,.55); }
+.reui-task-copy { min-width: 0; }
+.reui-task-copy strong, .reui-task-copy small { display: block; }
+.reui-task-copy strong { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reui-task-copy small { color: var(--reui-muted); font-size: .72rem; margin-top: 5px; }
+.reui-footer { color: var(--reui-muted); font-size: .7rem; margin: 30px 0 8px; }
+.reui-visually-hidden { clip: rect(0 0 0 0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+.reui-noscript { background: var(--reui-warning); color: var(--reui-bg); margin: 0; padding: 12px; text-align: center; }
+
+@media (max-width: 1040px) {
+  .reui-sidebar { width: 210px; }
+  .reui-card-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 760px) {
+  .reui-app-shell { display: block; }
+  .reui-sidebar { border-bottom: 1px solid var(--reui-border); border-right: 0; gap: 18px; padding: 16px 20px; width: auto; }
+  .reui-nav { display: flex; overflow-x: auto; }
+  .reui-nav-item { white-space: nowrap; }
+  .reui-sidebar-footer { display: none; }
+  .reui-main { padding: 24px 16px; }
+  .reui-topbar, .reui-hero, .reui-panel-heading--responsive { align-items: flex-start; flex-direction: column; }
+  .reui-topbar-actions, .reui-hero-health { align-self: stretch; justify-content: space-between; }
+  .reui-content-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 460px) {
+  .reui-card-grid { grid-template-columns: 1fr; }
+  .reui-hero { padding: 22px; }
+  .reui-panel { padding: 18px; }
+  .reui-search, .reui-search input { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}

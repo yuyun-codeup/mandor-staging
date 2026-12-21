@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Mandor local operator dashboard preview" />
+    <title>Mandor Operator Dashboard</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="reui-app-shell">
+      <aside class="reui-sidebar" aria-label="Primary navigation">
+        <a class="reui-brand" href="#overview" aria-label="Mandor home">
+          <span class="reui-brand-mark" aria-hidden="true">M</span>
+          <span>
+            <strong>Mandor</strong>
+            <small>Operator console</small>
+          </span>
+        </a>
+        <nav class="reui-nav" aria-label="Dashboard sections">
+          <a class="reui-nav-item is-active" href="#overview">Overview</a>
+          <a class="reui-nav-item" href="#runs">Runs</a>
+          <a class="reui-nav-item" href="#reviews">Reviews</a>
+          <a class="reui-nav-item" href="#audit">Audit</a>
+        </nav>
+        <div class="reui-sidebar-footer">
+          <span class="reui-status-dot reui-status-dot--healthy"></span>
+          <span>Local fixture mode</span>
+        </div>
+      </aside>
+
+      <main class="reui-main" id="overview">
+        <header class="reui-topbar">
+          <div>
+            <p class="reui-eyebrow">Project / mandor-demo</p>
+            <h1>Good afternoon, operator</h1>
+          </div>
+          <div class="reui-topbar-actions">
+            <span class="reui-pill reui-pill--neutral">FAKE / LOCAL</span>
+            <button class="reui-icon-button" type="button" aria-label="Open notifications">
+              <span aria-hidden="true">◌</span>
+            </button>
+            <button class="reui-avatar" type="button" aria-label="Open operator profile">OP</button>
+          </div>
+        </header>
+
+        <section class="reui-hero" aria-labelledby="project-health-title">
+          <div>
+            <p class="reui-eyebrow">Project health</p>
+            <h2 id="project-health-title">Everything is under control.</h2>
+            <p class="reui-muted">A read-only view of the local Mandor control plane.</p>
+          </div>
+          <div class="reui-hero-health">
+            <span class="reui-health-ring" aria-hidden="true">98%</span>
+            <span><strong>Healthy</strong><small>Last checked 2 min ago</small></span>
+          </div>
+        </section>
+
+        <section class="reui-card-grid" aria-label="Project metrics">
+          <article class="reui-card reui-metric-card">
+            <span class="reui-card-label">Active runs</span>
+            <strong class="reui-metric-value" data-metric="active-runs">3</strong>
+            <span class="reui-trend reui-trend--positive">↑ 12% this week</span>
+          </article>
+          <article class="reui-card reui-metric-card">
+            <span class="reui-card-label">Queue depth</span>
+            <strong class="reui-metric-value" data-metric="queue-depth">7</strong>
+            <span class="reui-trend reui-trend--neutral">2 ready now</span>
+          </article>
+          <article class="reui-card reui-metric-card">
+            <span class="reui-card-label">Success rate</span>
+            <strong class="reui-metric-value" data-metric="success-rate">96.4%</strong>
+            <span class="reui-trend reui-trend--positive">↑ 1.8% this week</span>
+          </article>
+          <article class="reui-card reui-metric-card">
+            <span class="reui-card-label">Needs attention</span>
+            <strong class="reui-metric-value reui-metric-value--warning" data-metric="attention">1</strong>
+            <span class="reui-trend reui-trend--warning">1 dead-letter item</span>
+          </article>
+        </section>
+
+        <section class="reui-content-grid">
+          <article class="reui-card reui-panel reui-panel--wide" id="runs">
+            <div class="reui-panel-heading">
+              <div>
+                <p class="reui-eyebrow">Execution</p>
+                <h2>Recent runs</h2>
+              </div>
+              <button class="reui-button reui-button--ghost" type="button" data-action="view-all-runs">
+                View all
+              </button>
+            </div>
+            <div class="reui-table-wrap">
+              <table class="reui-table">
+                <caption class="reui-visually-hidden">Recent Mandor runs</caption>
+                <thead>
+                  <tr><th scope="col">Run</th><th scope="col">Workflow</th><th scope="col">Status</th><th scope="col">Started</th></tr>
+                </thead>
+                <tbody id="runs-table"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="reui-card reui-panel" id="audit">
+            <div class="reui-panel-heading">
+              <div>
+                <p class="reui-eyebrow">Signal</p>
+                <h2>Attention</h2>
+              </div>
+              <span class="reui-count-badge">1</span>
+            </div>
+            <div class="reui-alert reui-alert--warning">
+              <span class="reui-alert-icon" aria-hidden="true">!</span>
+              <div>
+                <strong>Dead-letter requires review</strong>
+                <p>Attempt <code>att_019</code> stopped after a provider-neutral timeout.</p>
+                <button class="reui-text-button" type="button" data-action="open-dead-letter">Open details <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+            <div class="reui-alert reui-alert--info">
+              <span class="reui-alert-icon" aria-hidden="true">i</span>
+              <div>
+                <strong>Read-only fixture mode</strong>
+                <p>Commands are intentionally disabled in this local preview. State example: <span class="reui-status reui-status--unknown">UNKNOWN</span></p>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="reui-card reui-panel" id="reviews">
+          <div class="reui-panel-heading reui-panel-heading--responsive">
+            <div>
+              <p class="reui-eyebrow">Operator queue</p>
+              <h2>Tasks needing context</h2>
+            </div>
+            <label class="reui-search">
+              <span class="reui-visually-hidden">Filter tasks</span>
+              <input id="task-filter" type="search" placeholder="Filter tasks" autocomplete="off" />
+            </label>
+          </div>
+          <div id="task-list" class="reui-task-list" aria-live="polite"></div>
+        </section>
+
+        <footer class="reui-footer">
+          <span>Mandor local preview</span>
+          <span>Read-only · No provider access</span>
+        </footer>
+      </main>
+    </div>
+    <noscript><p class="reui-noscript">Enable JavaScript to view the local fixture dashboard.</p></noscript>
+    <script src="./app.js"></script>
+  </body>
+</html>
