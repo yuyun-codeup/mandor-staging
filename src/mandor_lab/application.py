@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from mandor_lab.config import ConfigRegistry
+from mandor_lab.config_sqlite import SQLiteConfigRegistry
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.observability.dashboard import OperatorDashboardView
 from mandor_lab.observability.read_model import OperatorReadModel
@@ -18,6 +19,7 @@ from mandor_lab.readiness import (
     ReadinessInput,
     ReadinessReason,
 )
+from mandor_lab.storage.sqlite import SQLiteStore
 from mandor_lab.transport.protocol import (
     CommandRequest,
     ErrorEnvelope,
@@ -56,7 +58,13 @@ class ApplicationBoundary:
         operator_dashboard: OperatorDashboardView | None = None,
     ) -> None:
         self.store = store
-        self.config_registry = config_registry or ConfigRegistry()
+        if isinstance(config_registry, SQLiteConfigRegistry) and config_registry.store is not store:
+            raise ValueError("SQLite config registry must use the application's SQLite store")
+        if config_registry is None:
+            config_registry = (
+                SQLiteConfigRegistry(store) if isinstance(store, SQLiteStore) else ConfigRegistry()
+            )
+        self.config_registry = config_registry
         self.workflow_registry = workflow_registry
         self.read_model = read_model or OperatorReadModel(store._connection)
         self.readiness_evidence = readiness_evidence
@@ -205,15 +213,23 @@ class ApplicationBoundary:
             )
             return {"status": "accepted", "command": name}
         if name == "create_run":
+            project_id = str(_required(payload, "project_id"))
+            config_revision_id = str(payload.get("config_revision_id", "default"))
+            if isinstance(self.config_registry, SQLiteConfigRegistry):
+                active = self.config_registry.active(project_id)
+                if active is not None and "config_revision_id" not in payload:
+                    config_revision_id = active.revision_id
+                elif config_revision_id != (active.revision_id if active is not None else "default"):
+                    raise DomainError(ErrorCode.CONFIG_CONFLICT, "Run configuration is not active")
             self.store.create_run(
                 str(_required(payload, "run_id")),
-                str(_required(payload, "project_id")),
+                project_id,
                 str(_required(payload, "task_id")),
                 workflow_id=str(payload.get("workflow_id", "default")),
                 workflow_version=str(payload.get("workflow_version", "1")),
                 engine_id=str(payload.get("engine_id", "builtin")),
                 engine_version=str(payload.get("engine_version", "1")),
-                config_revision_id=str(payload.get("config_revision_id", "default")),
+                config_revision_id=config_revision_id,
                 state=str(payload.get("state", "pending")),
             )
             return {"status": "accepted", "command": name}
@@ -226,10 +242,13 @@ class ApplicationBoundary:
             )
             return {"status": "accepted", "command": name}
         if name == "create_config_revision":
+            version = _required(payload, "version")
+            if not isinstance(self.config_registry, SQLiteConfigRegistry):
+                version = int(version)  # Preserve the injected in-memory fixture contract.
             revision = self.config_registry.create_revision(
                 project_id=str(_required(payload, "project_id")),
                 revision_id=str(_required(payload, "revision_id")),
-                version=int(_required(payload, "version")),
+                version=version,
                 payload=payload.get("config", {}),
             )
             return {"status": "accepted", "revision": revision.safe_dict()}

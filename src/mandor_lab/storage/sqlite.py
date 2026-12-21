@@ -322,6 +322,29 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE IF NOT EXISTS project_config_revisions (
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL,
+            version INTEGER NOT NULL CHECK (version > 0),
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            was_active INTEGER NOT NULL DEFAULT 0 CHECK (was_active IN (0, 1)),
+            PRIMARY KEY (project_id, revision_id),
+            UNIQUE (project_id, version)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_config_active (
+            project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL,
+            generation INTEGER NOT NULL CHECK (generation > 0),
+            FOREIGN KEY (project_id, revision_id)
+                REFERENCES project_config_revisions(project_id, revision_id) ON DELETE CASCADE
+        );
+        """,
+    ),
 )
 
 _TABLE_PRIMARY_KEYS: dict[str, str] = {
