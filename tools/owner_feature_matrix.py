@@ -60,6 +60,12 @@ FEATURES = {
         (("test_durable_runner_pilot", "test_disposable_pilot_cli_reports_exact_counts"),
          ("test_durable_runner_pilot", "test_reopen_denies_delivery_id_rebinding_and_nonce_reuse")),
     ),
+    "recorded-runner": Feature(
+        (10, 13, 116, 132), ("test_recorded_runner_pilot",),
+        (("test_recorded_runner_pilot", "test_owner_cli_reports_only_aggregate_results"),
+         ("test_recorded_runner_pilot", "test_actual_runner_request_consumes_the_same_pin_persisted_on_the_run"),
+         ("test_recorded_runner_pilot", "test_failed_preflight_never_creates_a_run_or_calls_launch")),
+    ),
     "project-restore": Feature(
         (28, 100, 130), ("test_project_restore", "test_project_quota_restore"),
         (("test_project_quota_restore", "test_cli_from_checkout_emits_deterministic_only_aggregates"),
@@ -77,7 +83,6 @@ FEATURES = {
 
 # Intentionally not selected by the runner: nothing here is reported as a pass.
 PENDING = (
-    ("recorded_github_and_runner_integration", (132,), "pending_exact_main_fixture"),
     ("staging_rehearsal_and_sign_off", (12, 53), "real_environment_required"),
     ("real_provider_e2e", (13,), "sandbox_provider_and_owner_approval_required"),
     ("production_release_and_rollout", (27, 28, 29, 30, 32, 34), "separate_readiness_and_release_authority_required"),

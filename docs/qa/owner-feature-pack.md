@@ -3,9 +3,9 @@
 Jalankan satu paket **fixture sintetis**, bukan uji provider nyata atau
 persetujuan rilis. Ini mengumpulkan jalur existing dari #108/#109 dan #119–#128,
 tidak membuat skenario fitur baru. Gunakan checkout bersih dan Python 3.11+.
-Untuk seluruh paket (termasuk browser), siapkan Git, Node **24** dan Chromium
-Playwright. CI membuktikan jalur berikut pada Ubuntu; paket yang sama dapat
-dicoba pada komputer lokal dengan alat yang sesuai.
+Paket dijalankan pada host **POSIX** (Linux/macOS), bukan Windows native.
+Untuk paket lengkap, siapkan Git, Node **24** dan Chromium Playwright.
+CI membuktikan jalur berikut pada Ubuntu; Windows native tidak diuji dan ditolak.
 
 ```sh
 python -m pip install -e ".[dev]" playwright==1.56.0
@@ -42,7 +42,7 @@ kode 0 saja tidak cukup jika tes wajib tidak ikut berjalan atau laporan kosong.
 Preview memakai builder dan launcher #109 yang sudah ada, termasuk verifikasi
 manifes SHA, Chromium desktop/narrow, dan penolakan bundle rusak. Semua
 database, bundle/screenshot sementara dan fake data dibersihkan ketika komando
-selesai. Ctrl+C menghentikan paket; tidak meninggalkan server preview. Untuk
+selesai. Ctrl+C menghentikan grup proses yang dimulai oleh paket pada host POSIX, termasuk launcher preview. Untuk
 membuka preview manual gunakan [panduan UI pemilik](../owner-preview.md), bukan
 paket agregat ini.
 
@@ -59,13 +59,15 @@ paket agregat ini.
 | `incident` | Tabletop #125 | Recovery/HOLD, kasus gagal/UNKNOWN dan handoff yang terikat bukti sintetis | Latihan pager/rollback staging dan persetujuan operator |
 | `policy` | Bukti fixture #101, simulasi policy #128, parent #30 | Default/manual HOLD, scope/role/drift/capability/expiry/brake, kandidat lengkap tetap HUMAN_REVIEW_ONLY/HOLD | Policy live, canary, enablement, release authority |
 | `runner` | Kontrak #11, wakeup #35, restart pilot #116 | Runner dummy, callback/ack scoped dan replay/reconcile tanpa launch kedua | Akun runner/provider nyata; bukan pilot terintegrasi #132 |
+| `recorded-runner` | Integrasi GitHub terekam dan runner sintetis #132, bagian dari #13 | CLI/fixture pilot existing: pin topology sampai request runner, reopen/replay satu acceptance, gagal preflight sebelum launch | Handshake live, credential asli, provider sandbox dan izin/scope rilis |
 | `project-restore` | Restore graph #100, project+quota #130 | Restore SQLite disposable, scope/reopen/receipt/quota/provenance dan replay aman | Restore lingkungan nyata dan bukti operator #12/#53 |
 | `operator-readiness` | Dry-run #110, readiness #12/#53, katalog #31 dan observability #33 | CLI operator disposable HOLD, scope-query/failure, katalog/trace/projection fixture | Rehearsal staging, SLO, rotasi key, informasi observability nyata dan sign-off |
 
 #130 tersedia setelah [CI exact main 1911a09](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50864627392);
-wrapper hanya memakai tes existing. **#132 pending** sampai ada bukti untuk
-commit exact main; runner standalone dan GitHub recorded terpisah tidak
-dihitung sebagai lulusnya pilot gabungan. Paket CI **Owner feature test pack**
+wrapper hanya memakai tes existing. Pilot gabungan #132 diikutkan setelah
+[CI exact main 8f4de21](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50865674448)
+hijau; runner standalone dan GitHub recorded terpisah tidak dihitung sebagai
+bukti gabungan. Provider live #13 tetap pending. Paket CI **Owner feature test pack**
 menyimpan laporan JSON, bukan kredensial, raw log atau artefak produksi.
 
 ## Prasyarat yang tidak dapat digantikan

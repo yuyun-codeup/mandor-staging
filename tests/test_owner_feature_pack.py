@@ -1,4 +1,5 @@
 import importlib
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -62,3 +63,45 @@ def test_dirty_checkout_is_not_attributed_as_success_and_cannot_authorize_releas
     assert run["summary"]["skipped"] == len(pack.FEATURES)
     assert "unexpected raw path" not in str(run)
     assert all(gate["status"] == "pending" for gate in run["pending"])
+
+
+def test_junit_non_utf8_and_xml_declarations_are_rejected_before_parse(pack, tmp_path):
+    feature = pack.Feature((134,), ("test_example",), (("test_example", "test_required"),))
+    path = tmp_path / "report.xml"
+    case = '<testsuite><testcase classname="test_example" name="test_required"/></testsuite>'
+    for raw in (
+        case.encode("utf-16"),
+        case.encode("utf-16-le"),
+        ('<?xml version="1.0" encoding="latin-1"?>' + case).encode(),
+        ('<!DOCTYPE testsuite [<!ENTITY injected "value">]>' + case).encode(),
+    ):
+        path.write_bytes(raw)
+        with pytest.raises(pack.PackFailure, match="evidence_malformed"):
+            pack.check_junit(path, feature)
+
+
+def test_git_environment_cannot_redirect_sha_or_archive(pack, tmp_path, monkeypatch):
+    chosen, foreign, scratch = (tmp_path / name for name in ("chosen", "foreign", "scratch"))
+
+    def initialize(path):
+        path.mkdir()
+        base = ["git", "-C", str(path)]
+        subprocess.run([*base, "init", "-q"], check=True, env=pack._git_env())
+        (path / "identity.txt").write_text(path.name, encoding="utf-8")
+        subprocess.run([*base, "add", "identity.txt"], check=True, env=pack._git_env())
+        subprocess.run(
+            [*base, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+             "commit", "--no-gpg-sign", "-qm", "fixture"],
+            check=True, env=pack._git_env(),
+        )
+        return pack._git(path, "rev-parse", "HEAD")
+
+    pinned = initialize(chosen)
+    assert initialize(foreign) != pinned
+    monkeypatch.setenv("GIT_DIR", str(foreign / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(foreign))
+    scratch.mkdir()
+    assert pack._git(chosen, "rev-parse", "HEAD") == pinned
+    assert not pack._git(chosen, "status", "--porcelain")
+    snapshot = pack._snapshot(chosen, pinned, scratch)
+    assert (snapshot / "identity.txt").read_text(encoding="utf-8") == "chosen"
