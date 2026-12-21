@@ -15,9 +15,9 @@ from mandor_lab.transport.local import LocalTransport
 _PROJECT = "fixture-config-project"
 
 
-def _call(transport: LocalTransport, kind: str, name: str, **payload) -> dict:
+def _call(transport: LocalTransport, kind: str, command: str, **payload) -> dict:
     return transport.handle({
-        "kind": kind, "name": name, "correlation_id": "fixture-config",
+        "kind": kind, "name": command, "correlation_id": "fixture-config",
         "payload": {"project_id": _PROJECT, **payload},
     })
 
