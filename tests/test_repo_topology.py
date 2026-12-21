@@ -72,9 +72,15 @@ def test_pin_requires_a_full_canonical_object_id(head):
         ({"key": "repo with spaces"}, "invalid_topology_alias"),
         ({"ref": ""}, "invalid_repository_ref"),
         ({"ref": "line\nbreak"}, "invalid_repository_ref"),
-        ({"role": "writable"}, "invalid_repository_role"),
     ],
 )
 def test_malformed_bindings_fail_before_planning(changes, reason):
     with pytest.raises(ValueError, match=reason):
         replace(APP, **changes)
+
+
+def test_role_and_observation_must_be_typed():
+    with pytest.raises(TypeError, match="invalid_repository_role"):
+        replace(APP, role="writable")
+    with pytest.raises(TypeError, match="invalid_topology_observation"):
+        REVIEWED.plan_reads(None)

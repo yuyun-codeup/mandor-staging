@@ -38,7 +38,7 @@ class RepositoryPin:
     def __post_init__(self) -> None:
         _alias(self.key)
         if not isinstance(self.role, RepositoryRole):
-            raise ValueError("invalid_repository_role")
+            raise TypeError("invalid_repository_role")
         if (
             not isinstance(self.ref, str)
             or not self.ref
@@ -72,7 +72,7 @@ class ReviewedTopology:
     def plan_reads(self, observed: ReviewedTopology) -> tuple[RepositoryPin, ...]:
         """Return reviewed pins in declared order only if the *whole* set still matches."""
         if not isinstance(observed, ReviewedTopology):
-            raise ValueError("invalid_topology_observation")
+            raise TypeError("invalid_topology_observation")
         if (self.project, self.revision) != (observed.project, observed.revision):
             raise TopologyDrift("topology_scope_or_revision_drift")
         if frozenset(self.repositories) != frozenset(observed.repositories):
