@@ -24,8 +24,14 @@ provider, telemetri, atau kredensial. Jangan arahkan ke data staging.
 ## Verifikasi
 
 Job **ReUI component preview QA** menjalankan build dengan npm lockfile,
-typecheck, Chromium desktop (1366×900) dan narrow (390×844), tujuh kondisi
+typecheck, Chromium desktop (1366×900) dan narrow (390×844), delapan kondisi
 fixture, navigasi keyboard, filter, paginasi, dan penolakan request eksternal.
 Unduh artifact run yang lulus untuk PNG dan manifest SHA checkout. Bukti ini
 hanya hasil lokal/fixture, bukan persetujuan visual staging. Workflow browser
 preview statis yang ada tetap terpisah dan tidak diubah.
+
+Panel **Attention** membaca event fixture, bukan memasang peringatan tetap.
+Pilih **Ready** untuk project berisi run dan task tanpa dead-letter. Pilih
+**Dead-letter** untuk satu event yang perlu ditinjau; dari pemilih state tekan
+Tab lalu Enter untuk membuka detail attempt. Mengganti state ke **Permission
+denied** menghapus snapshot beserta detail. Tidak ada aksi retry atau mutasi.
