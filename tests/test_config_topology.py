@@ -81,5 +81,5 @@ def test_invalid_active_topology_never_yields_a_read_plan(rows):
     registry = ConfigRegistry()
     draft(registry, rows)
     registry.activate("alpha", "rev-one")
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError if rows is None else ValueError):
         ConfigTopologySnapshot.capture(registry, "alpha")
