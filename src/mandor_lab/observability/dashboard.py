@@ -7,9 +7,11 @@ import re
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from mandor_lab.domain.errors import DomainError, ErrorCode
+from mandor_lab.domain.states import AttemptState
 from mandor_lab.observability.redaction import redact
 from mandor_lab.project_access import AccessDeniedError, ProjectAccessController, Role
 
@@ -20,6 +22,7 @@ _TIMELINE = frozenset({
     "attempt.scheduled", "attempt.transition", "review.requested", "review.recorded",
     "publish.requested", "publish.target_drift", "recovery.recorded",
 })
+_ATTEMPT_STATES = frozenset(state.value for state in AttemptState)
 _REASONS = frozenset({"target_drift", "artifact_missing", "artifact_corrupt", "attempt_expired", "retry_exhausted", "unknown_outcome"})
 
 
@@ -39,6 +42,26 @@ def _optional_id(value: object, prefix: str = "") -> str | None:
 
 def _head(value: object) -> str | None:
     return value if isinstance(value, str) and _HEAD.fullmatch(value) else None
+
+
+def _instant(value: str) -> datetime:
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if moment.utcoffset() is None:
+        raise ValueError("operator snapshot timestamp must include a UTC offset")
+    return moment.astimezone(UTC)
+
+
+def _lease_status(expiry: str | None, now: str) -> str:
+    if expiry is None:
+        return "missing"
+    try:
+        return "stale" if _instant(expiry) <= _instant(now) else "active"
+    except (TypeError, ValueError):
+        return "unavailable"
+
+
+def _attempt_state(value: object) -> str | None:
+    return value if isinstance(value, str) and value in _ATTEMPT_STATES else None
 
 
 def _reason(value: str) -> str:
@@ -99,10 +122,9 @@ class OperatorDashboardView:
             "WHERE a.project_id = ? ORDER BY a.attempt_id", project,
         )
         for item in attempts:
-            expiry = item["lease_expires_at"]
-            item["lease_status"] = "missing" if expiry is None else (
-                "stale" if expiry <= self.now else "active"
-            )
+            item["lease_status"] = _lease_status(item["lease_expires_at"], self.now)
+            if item["lease_status"] == "unavailable":
+                item["lease_expires_at"] = None
         jobs = self._rows(
             "SELECT kind, state FROM jobs WHERE project_id = ? ORDER BY job_id", project,
         )
@@ -204,8 +226,8 @@ class OperatorDashboardView:
                     "attempt_id": _optional_id(payload.get("attempt_id"), "att_"),
                     "correlation_id": _optional_id(payload.get("correlation_id"), "corr_"),
                     "causation_id": _optional_id(payload.get("causation_id"), "cause_"),
-                    "from_state": _optional_id(payload.get("from_state")),
-                    "to_state": _optional_id(payload.get("to_state")),
+                    "from_state": _attempt_state(payload.get("from_state")),
+                    "to_state": _attempt_state(payload.get("to_state")),
                     "timeline": action in _TIMELINE,
                 }))
         dead_letters = self._rows(

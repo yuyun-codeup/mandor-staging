@@ -2,6 +2,16 @@ name: ReUI component preview QA
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ui/dashboard/reui-preview/**'
+      - 'tools/check_reui_preview.py'
+      - 'tools/check_operator_dashboard.py'
+      - 'tools/dashboard_operator_fixture.py'
+      - 'src/mandor_lab/application.py'
+      - 'src/mandor_lab/observability/dashboard.py'
+      - '.github/workflows/dashboard-reui-qa.yml'
   pull_request:
     paths:
       - 'ui/dashboard/reui-preview/**'

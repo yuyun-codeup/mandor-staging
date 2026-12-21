@@ -3,6 +3,7 @@ import runpy
 from pathlib import Path
 
 from mandor_lab.application import ApplicationBoundary
+from mandor_lab.observability.dashboard import _lease_status
 from mandor_lab.project_access import Role
 from mandor_lab.storage.sqlite import SQLiteStore
 from mandor_lab.transport.local import LocalTransport
@@ -69,3 +70,11 @@ def test_policy_scope_and_role_cannot_be_widened_by_query_payload():
             assert not result["ok"]
         with store.transaction() as connection:
             assert connection.execute("PRAGMA query_only").fetchone()[0] == 1
+
+
+def test_lease_runtime_comparison_handles_fraction_and_offset_without_false_green():
+    now = "2026-01-15T10:10:00Z"
+    assert _lease_status("2026-01-15T10:10:00.001Z", now) == "active"
+    assert _lease_status("2026-01-15T11:10:00+01:00", now) == "stale"
+    assert _lease_status("not a timestamp", now) == "unavailable"
+    assert _lease_status("2026-01-15T10:20:00", now) == "unavailable"

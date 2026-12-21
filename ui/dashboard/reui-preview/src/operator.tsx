@@ -95,6 +95,7 @@ function Detail({ data }: { data: Snapshot }) {
   const task = data.tasks.find(row => row.task_id === active?.task_id);
   const attempts = data.attempts.filter(row => row.run_id === run);
   const steps = data.steps.filter(row => row.run_id === run);
+  const evidence = data.gates.filter(gate => gate.run_id === run && gate.evidence_required);
   const events = data.log.filter(row => row.timeline && row.run_id === run);
   const recovery = data.recovery.filter(row => row.resource_type === "attempt" && attempts.some(a => a.attempt_id === row.resource_id));
   return <>
@@ -107,7 +108,7 @@ function Detail({ data }: { data: Snapshot }) {
           <div><dt>Task</dt><dd>{task.title} · {task.task_id}</dd></div>
           <div><dt>Task state</dt><dd><Status value={task.state} /></dd></div>
           <div><dt>Run state</dt><dd><Status value={active.state} /></dd></div>
-          <div><dt>Started record</dt><dd><time dateTime={active.created_at}>{active.created_at}</time></dd></div>
+          <div><dt>Run created</dt><dd><time dateTime={active.created_at}>{active.created_at}</time></dd></div>
         </dl>
       </> : <p className="muted">No task/run associations in this snapshot.</p>}
     </Panel>
@@ -125,7 +126,7 @@ function Detail({ data }: { data: Snapshot }) {
     <div className="operator-grid">
       <Panel title="Transition timeline"><Timeline rows={events} /></Panel>
       <Panel title="Artifacts and recovery">
-        <p>Artifact contents and locations are withheld. Evidence requirements are shown in Review and publish.</p>
+        <p>{evidence.length ? "This run has restricted artifact evidence requirements." : "No artifact requirement is attached to this run."} Artifact contents and locations are withheld.</p>
         <Table title="Recovery records" headers={["Resource", "Reason", "State"]} rows={recovery.map(item => [
           item.resource_id, item.reason.replaceAll("_", " "), <Status value={item.state} />,
         ])} />

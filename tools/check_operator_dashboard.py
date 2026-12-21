@@ -8,9 +8,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import expect, sync_playwright
-
 from check_reui_preview import DIST, ROOT, STATES
+from playwright.sync_api import expect, sync_playwright
 
 VIEWS = {
     "overview": "Overview",
