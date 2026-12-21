@@ -11,6 +11,7 @@ from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.observability.dashboard import OperatorDashboardView
 from mandor_lab.observability.read_model import OperatorReadModel
 from mandor_lab.project_access import AccessDeniedError, LocalProjectQuotaView
+from mandor_lab.project_quota import DurableProjectQuota
 from mandor_lab.readiness import (
     CheckResult,
     ReadinessEvaluator,
@@ -51,7 +52,7 @@ class ApplicationBoundary:
         | Mapping[str, ReadinessInput]
         | None = None,
         liveness_probe: Callable[[], bool] | None = None,
-        project_quota_view: LocalProjectQuotaView | None = None,
+        project_quota_view: LocalProjectQuotaView | DurableProjectQuota | None = None,
         operator_dashboard: OperatorDashboardView | None = None,
     ) -> None:
         self.store = store
@@ -60,6 +61,8 @@ class ApplicationBoundary:
         self.read_model = read_model or OperatorReadModel(store._connection)
         self.readiness_evidence = readiness_evidence
         self.liveness_probe = liveness_probe
+        if isinstance(project_quota_view, DurableProjectQuota) and project_quota_view.store is not store:
+            raise ValueError("Durable project quota must use the application's SQLite store")
         self.project_quota_view = project_quota_view
         self.operator_dashboard = operator_dashboard
         self.readiness_evaluator = ReadinessEvaluator()
@@ -186,6 +189,10 @@ class ApplicationBoundary:
     def dispatch_command(self, request: CommandRequest) -> dict[str, Any]:
         payload = request.payload
         name = request.name
+        if name in {"configure_project_quota", "reserve_project_quota"}:
+            if not isinstance(self.project_quota_view, DurableProjectQuota):
+                raise DomainError(ErrorCode.FORBIDDEN, "Project quota command unavailable")
+            return self.project_quota_view.command(name, payload)
         if name == "create_project":
             self.store.create_project(str(_required(payload, "project_id")), str(_required(payload, "name")))
             return {"status": "accepted", "command": name}

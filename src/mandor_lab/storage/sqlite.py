@@ -291,6 +291,37 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON recovery_records(project_id, state);
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE IF NOT EXISTS project_quota_policies (
+            project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+            max_concurrency INTEGER NOT NULL CHECK (max_concurrency >= 0),
+            max_artifact_bytes INTEGER NOT NULL CHECK (max_artifact_bytes >= 0),
+            max_retention_seconds INTEGER NOT NULL CHECK (max_retention_seconds >= 0),
+            max_queue_depth INTEGER NOT NULL CHECK (max_queue_depth >= 0)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_quota_usage (
+            project_id TEXT NOT NULL REFERENCES project_quota_policies(project_id) ON DELETE CASCADE,
+            quota TEXT NOT NULL CHECK (quota IN (
+                'concurrency', 'artifact_bytes', 'retention_seconds', 'queue_depth'
+            )),
+            used INTEGER NOT NULL CHECK (used >= 0),
+            PRIMARY KEY (project_id, quota)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_quota_receipts (
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            key_fingerprint TEXT NOT NULL,
+            request_fingerprint TEXT NOT NULL,
+            decision TEXT NOT NULL CHECK (decision IN (
+                'configured', 'reserved', 'quota_exceeded', 'policy_below_usage', 'policy_unconfigured'
+            )),
+            PRIMARY KEY (project_id, key_fingerprint)
+        );
+        """,
+    ),
 )
 
 _TABLE_PRIMARY_KEYS: dict[str, str] = {
@@ -590,6 +621,7 @@ class SQLiteStore:
         *,
         project_id: str | None = None,
         now: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> int:
         """Apply an update only when both version and fencing token are current."""
 
@@ -604,6 +636,7 @@ class SQLiteStore:
             fencing_token=fencing_token,
             error_code=ErrorCode.LEASE_LOST,
             lease_check_at=now,
+            before_write=before_write,
         )
 
     def _compare_and_set(
@@ -617,6 +650,7 @@ class SQLiteStore:
         fencing_token: int | None,
         error_code: ErrorCode,
         lease_check_at: datetime | None = None,
+        before_write: Callable[[sqlite3.Connection], None] | None = None,
     ) -> int:
         key = _TABLE_PRIMARY_KEYS.get(table)
         allowed = _ALLOWED_UPDATE_COLUMNS.get(table)
@@ -644,6 +678,8 @@ class SQLiteStore:
             f"WHERE {' AND '.join(predicates)}"
         )
         with self.transaction(immediate=True) as connection:
+            if before_write is not None:
+                before_write(connection)
             if fencing_token is not None:
                 fenced_row = connection.execute(
                     f"SELECT project_id, lease_id FROM {table} WHERE {key} = ?",

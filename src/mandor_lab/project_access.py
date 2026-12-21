@@ -104,6 +104,11 @@ _PERMISSIONS: dict[Role, frozenset[str]] = {
 }
 
 
+def role_allows(role: Role, action: str) -> bool:
+    """Check the shared local project role matrix."""
+    return action in _PERMISSIONS[role]
+
+
 def _scope(value: object, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
@@ -158,7 +163,7 @@ class ProjectAccessController:
             self._deny(project, actor, parsed_role, action_name, "unknown_project")
         if target != project:
             self._deny(project, actor, parsed_role, action_name, "cross_project_denied")
-        if action_name not in _PERMISSIONS[parsed_role]:
+        if not role_allows(parsed_role, action_name):
             self._deny(project, actor, parsed_role, action_name, "role_denied")
         self._record(project, actor, parsed_role, action_name, True, "authorized")
 
