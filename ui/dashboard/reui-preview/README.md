@@ -44,3 +44,10 @@ keyboard untuk melihat attempt, status, waktu mulai UTC, dan task terkait.
 Buka judul task untuk melihat tahap antrean dan run yang ditautkan. Jika data
 tidak tersedia atau akses ditolak, ringkasan dan detail tidak dirender.
 Angka sintetis ini bukan metrik antrean staging.
+
+**Outbox deliveries** menampilkan event, kanal, status, dan jumlah percobaan
+dari snapshot sintetis. Pilih **Delivery status** untuk memfilter daftar tanpa
+mengubah data. Fixture Ready hanya berisi baris delivered dan pending; fixture
+Dead-letter menambah satu baris notifikasi yang gagal setelah tiga percobaan.
+Tidak ada aksi retry atau data asli di panel ini. Mengganti fixture mereset
+filter; ketika akses ditolak seluruh panel tidak dirender.
