@@ -4,6 +4,8 @@ Salin formulir kosong ini ke catatan perubahan **dengan akses terbatas**. Satu c
 
 **Status awal: HOLD.** Formulir, merge PR, atau CI hijau bukan persetujuan rilis. Formulir ini tidak menjalankan perintah. Untuk prosedur, gunakan [checklist rilis dan rollback](../production-readiness.md), [formulir bukti per drill](../qa/qa2-regression-rehearsal.md), dan [protokol contention SQLite](sqlite-contention-evidence.md).
 
+Untuk memeriksa **baris Fixture CI saja**, gunakan [validator paket bukti sintetis](release-fixture/README.md). Hasil valid tetap HOLD dan tidak membuktikan staging atau pilot provider.
+
 ## Kandidat dan penanggung jawab
 
 - Kandidat (commit SHA lengkap, digest artefak, revisi konfigurasi, versi skema):
