@@ -70,7 +70,17 @@ def check_preview(browser, origin, output, name, width, height):
         runs = page.locator("#project-data tbody tr")
         project = page.locator("#project-data")
         attention = page.get_by_role("region", name="Attention")
+        queue = page.get_by_role("region", name="Queue summary")
+        run_detail = page.get_by_role("region", name="Run details")
         if visible:
+            expect(queue.locator("dd")).to_have_text(
+                ["0", "1", "1"] if state == "incident" else ["1", "1", "0"]
+            )
+            inspect_run = run_detail.get_by_role("combobox", name="Inspect run")
+            expect(inspect_run).to_have_value("run_024")
+            expect(run_detail.locator("dd")).to_have_text([
+                "att_021", "Success", "2026-01-15T10:10:00Z", "Validate artifact head",
+            ])
             expect(runs).to_have_count(3 if state == "incident" else 2)
             expect(attention).to_be_visible()
             badge = runs.first.locator("[data-slot=badge]")
@@ -97,6 +107,13 @@ def check_preview(browser, origin, output, name, width, height):
                 page.keyboard.press("Enter")
                 expect(details).to_be_visible()
                 expect(attention.locator("button, input, form")).to_have_count(0)
+                disclosure.press("Tab")
+                expect(inspect_run).to_be_focused()
+                inspect_run.press("End")
+                expect(inspect_run).to_have_value("run_022")
+                expect(run_detail.locator("dd")).to_have_text([
+                    "att_019", "UNKNOWN", "2026-01-15T10:00:00Z", "Review recovery evidence",
+                ])
             else:
                 expect(attention.get_by_text("No attention events in this snapshot.")).to_be_visible()
                 expect(attention.get_by_role("note")).to_have_count(0)
@@ -104,6 +121,8 @@ def check_preview(browser, origin, output, name, width, height):
                 expect(project.get_by_text("att_019", exact=False)).to_have_count(0)
         else:
             expect(project).to_be_empty()
+            expect(queue).to_have_count(0)
+            expect(run_detail).to_have_count(0)
             expect(attention).to_have_count(0)
             expect(page.get_by_role("searchbox")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -112,7 +131,9 @@ def check_preview(browser, origin, output, name, width, height):
 
     picker.select_option("incident")
     page.get_by_text("Attempt details for run_022", exact=True).click()
+    page.get_by_role("combobox", name="Inspect run").select_option("run_022")
     picker.select_option("denied")
+    expect(page.get_by_role("combobox", name="Inspect run")).to_have_count(0)
     expect(page.locator("#project-data")).to_be_empty()
     expect(page.get_by_text("att_019", exact=False)).to_have_count(0)
 
@@ -121,11 +142,16 @@ def check_preview(browser, origin, output, name, width, height):
     search.focus()
     search.press_sequentially("artifact")
     expect(page.locator("#task-list article")).to_have_count(1)
-    summary = page.get_by_text("Validate artifact head", exact=True)
+    summary = page.locator("#task-list").get_by_text("Validate artifact head", exact=True)
     page.keyboard.press("Tab")
     expect(summary).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator("#task-list details[open]")).to_contain_text("task_181")
+    expect(page.locator("#task-list details[open]")).to_contain_text(
+        "Queue stage: Complete · Run: run_024"
+    )
+    queue_counts = page.get_by_role("region", name="Queue summary").locator("dd")
+    expect(queue_counts).to_have_text(["1", "1", "0"])
     search.fill("nonexistent")
     expect(page.locator("#task-list")).to_contain_text("No tasks match this filter.")
     search.fill("")
@@ -167,6 +193,7 @@ def main():
         "checks": [
             "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
             "event-driven attention", "denied suppression", "no mutation requests",
+            "snapshot-derived queue counts", "keyboard run details", "task-to-run association",
         ],
     }
     print(json.dumps(manifest))

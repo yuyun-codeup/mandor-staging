@@ -35,3 +35,12 @@ Pilih **Ready** untuk project berisi run dan task tanpa dead-letter. Pilih
 **Dead-letter** untuk satu event yang perlu ditinjau; dari pemilih state tekan
 Tab lalu Enter untuk membuka detail attempt. Mengganti state ke **Permission
 denied** menghapus snapshot beserta detail. Tidak ada aksi retry atau mutasi.
+
+**Queue summary** menghitung task yang menunggu, aktif, dan ditahan dari snapshot
+sebelum filter diterapkan; task selesai tidak dihitung di antrean. Pada fixture
+Ready terdapat satu task menunggu dan satu aktif. Pada fixture Dead-letter,
+task yang sama ditahan untuk ditinjau. **Inspect run** dapat dipilih melalui
+keyboard untuk melihat attempt, status, waktu mulai UTC, dan task terkait.
+Buka judul task untuk melihat tahap antrean dan run yang ditautkan. Jika data
+tidak tersedia atau akses ditolak, ringkasan dan detail tidak dirender.
+Angka sintetis ini bukan metrik antrean staging.
