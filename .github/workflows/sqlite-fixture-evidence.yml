@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/sqlite-fixture-evidence.yml'
       - 'src/mandor_lab/benchmarks.py'
+      - 'src/mandor_lab/fixture_window_signals.py'
+      - 'tools/fixtures/sqlite-windows.v1.json'
+      - 'tests/test_fixture_window_signals.py'
       - 'tools/sqlite_benchmark_evidence.py'
       - 'tests/test_benchmark*.py'
 
@@ -23,11 +26,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Collect disposable SQLite fixture evidence
+      - name: Generate one scripted rehearsal and synthetic window report
         env:
           PYTHONPATH: src
         run: |
           python tools/sqlite_benchmark_evidence.py \
+            --windows tools/fixtures/sqlite-windows.v1.json \
             --commit-sha "$(git rev-parse HEAD)" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/sqlite-fixture.json"
