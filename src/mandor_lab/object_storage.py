@@ -11,7 +11,7 @@ import json
 import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from mandor_lab.observability.redaction import redact
@@ -48,7 +48,7 @@ def _utc(value: datetime | None) -> datetime | None:
         return None
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamps must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _safe_metadata(value: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -132,7 +132,7 @@ class FakeObjectStorage:
     """Deterministic in-memory object storage for local and contract tests."""
 
     def __init__(self, *, clock: Callable[[], datetime] | None = None) -> None:
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._uploads: dict[str, _PendingUpload] = {}
         self._objects: dict[tuple[str, str], _StoredArtifact] = {}
         self._audit: list[ArtifactAudit] = []
