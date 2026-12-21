@@ -40,3 +40,10 @@ direview.
 
 Domain tidak boleh mengimpor adapter provider. Perubahan implementasi mengikuti
 contract dan acceptance test pada workspace desain.
+
+## Dashboard operator (local/fake)
+
+Gunakan [dashboard ReUI read-only](ui/dashboard/reui-preview/README.md) untuk
+menjelajahi gambaran proyek sintetis, antrean, detail run/task, audit, dan
+kasus UNKNOWN/dead-letter. Jalankan build lokal lalu buka lewat loopback. Ini
+adalah titik masuk dashboard untuk #72, bukan rollout #27 atau uji staging.

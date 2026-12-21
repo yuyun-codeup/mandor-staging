@@ -27,7 +27,7 @@ STATES = {
 
 def check_preview(browser, origin, output, name, width, height):
     context = browser.new_context(
-        viewport={"width": width, "height": height}, reduced_motion="reduce"
+        viewport={"width": width, "height": height}, reduced_motion="reduce", service_workers="block"
     )
     issues = []
 
@@ -45,6 +45,11 @@ def check_preview(browser, origin, output, name, width, height):
         route.continue_()
 
     context.route("**/*", allow_loopback)
+    def reject_socket(socket):
+        issues.append("Unexpected WebSocket")
+        socket.close()
+
+    context.route_web_socket("**/*", reject_socket)
     page = context.new_page()
     page.on("pageerror", lambda error: issues.append(str(error)))
     page.on("response", lambda response: issues.append(str(response.status))
@@ -53,6 +58,8 @@ def check_preview(browser, origin, output, name, width, height):
     picker = page.get_by_role("combobox", name="View state")
     page.keyboard.press("Tab")
     expect(picker).to_be_focused()
+    assert picker.evaluate("e => parseFloat(getComputedStyle(e).outlineWidth) >= 2")
+    assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
     picker.press("ArrowDown")
     expect(page.locator("#fixture-status")).to_contain_text("Stale snapshot")
 
@@ -75,6 +82,8 @@ def check_preview(browser, origin, output, name, width, height):
         outbox = page.get_by_role("region", name="Outbox deliveries")
         audit = project.get_by_role("region", name="Project audit")
         if visible:
+            unknown = queue.get_by_text("UNKNOWN dispatch outcome", exact=True)
+            expect(unknown).to_have_count(1 if state == "incident" else 0)
             expect(audit.locator("tbody tr")).to_have_count(2)
             expect(audit.locator("tbody tr").first.get_by_role("cell")).to_have_text(
                 ["audit_001", "run.created", "10:00:00"]
@@ -150,6 +159,23 @@ def check_preview(browser, origin, output, name, width, height):
             expect(attention).to_have_count(0)
             expect(outbox).to_have_count(0)
             expect(page.get_by_role("searchbox")).to_have_count(0)
+        if state == "ready":
+            # Contrast of real text and its opaque panel/control surface, not palette guesses.
+            for selector, surface in [
+                ("#runs-heading", ".panel"), (".queue-panel .muted", ".panel"),
+                ("input[type=search]", "input"), (".queue-counts dt", ".panel"),
+            ]:
+                ratio = page.locator(selector).first.evaluate(r"""(el, surface) => {
+                  const light = value => {
+                    const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number)
+                      .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+                    return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+                  };
+                  const text = light(getComputedStyle(el).color);
+                  const background = light(getComputedStyle(el.closest(surface)).backgroundColor);
+                  return (Math.max(text, background) + .05) / (Math.min(text, background) + .05);
+                }""", surface)
+                assert ratio >= 4.5, (selector, ratio)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=output / f"{name}-{state}.png", full_page=True)
@@ -263,6 +289,8 @@ def main():
             "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
             "project-scoped runs query with distinct fixture details",
             "event-driven attention", "denied suppression", "no mutation requests",
+            "scoped application-filtered audit pages", "UNKNOWN dispatch outcomes",
+            "focused control outline", "panel/control text contrast", "reduced motion",
             "snapshot-derived queue counts", "keyboard run details", "task-to-run association",
             "read-only outbox and keyboard status filter", "project-scoped dispatch backlog",
         ],

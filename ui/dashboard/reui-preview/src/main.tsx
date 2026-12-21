@@ -40,7 +40,7 @@ function App() {
     <div className="shell">
       <header className="heading">
         <div>
-          <p className="kicker">Mandor · Component preview</p>
+          <p className="kicker">Mandor · Operator dashboard</p>
           <h1>Operator overview</h1>
           <p className="muted">Local fixtures. Read-only. No provider connections.</p>
         </div>
@@ -90,6 +90,10 @@ function App() {
               Dispatch jobs (local snapshot): {snapshot.dispatchBacklog.pending} pending ·{" "}
               {snapshot.dispatchBacklog.retry} retry · {snapshot.dispatchBacklog.unknown} unknown
             </p>
+            {snapshot.dispatchBacklog.unknown > 0 && <Alert variant="warning" role="note">
+              <AlertTitle>UNKNOWN dispatch outcome</AlertTitle>
+              <AlertDescription>Completion is not confirmed. Reconciliation is needed before retrying.</AlertDescription>
+            </Alert>}
           </section>
           <div className="columns">
             <section className="panel" aria-labelledby="runs-heading">
@@ -185,7 +189,7 @@ function App() {
             </table>}
           </section>
 
-          <AuditPanel key={state} records={snapshot.auditRows} />
+          <AuditPanel key={state} groups={snapshot.auditGroups} />
 
           <section className="panel" aria-labelledby="tasks-heading">
             <div className="fixtures">
