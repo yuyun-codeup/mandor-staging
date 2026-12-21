@@ -66,7 +66,7 @@ const currentDeliveries: readonly FixtureDelivery[] = [
   { eventId: "evt_040", channel: "Notification", status: "pending", attempts: 0 },
 ];
 
-type AuditRow = Readonly<{ audit_id: string; action: string; occurred_at: string }>;
+export type AuditRow = Readonly<{ audit_id: string; action: string; occurred_at: string }>;
 
 type FixtureSnapshot = {
   readonly auditRows: readonly AuditRow[];
