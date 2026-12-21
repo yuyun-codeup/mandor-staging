@@ -1,6 +1,9 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { fixtureStates, queueStages, readSnapshot, type FixtureState } from "./fixtures";
+import {
+  deliveryStatuses, fixtureStates, queueStages, readSnapshot,
+  type DeliveryStatus, type FixtureState,
+} from "./fixtures";
 import { Alert, AlertDescription, AlertTitle } from "./vendor/reui/alert";
 import { Badge } from "./vendor/reui/badge";
 import "./styles.css";
@@ -12,6 +15,7 @@ function App() {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [runId, setRunId] = useState("");
+  const [deliveryFilter, setDeliveryFilter] = useState<DeliveryStatus | "all">("all");
   const fixture = fixtureStates[state];
   const snapshot = readSnapshot(state);
   const selectedRun = snapshot?.runs.find((run) => run.id === runId) ?? snapshot?.runs[0];
@@ -26,6 +30,9 @@ function App() {
   ) ?? [];
   const attentionEvents = snapshot?.events.filter((event) => event.kind === "attempt.dead_lettered") ?? [];
   const pageCount = Math.ceil(filtered.length / pageSize);
+  const deliveries = snapshot?.deliveries.filter(
+    (delivery) => deliveryFilter === "all" || delivery.status === deliveryFilter,
+  ) ?? [];
 
   return (
     <div className="shell">
@@ -50,6 +57,7 @@ function App() {
             if (!Object.hasOwn(fixtureStates, next)) return;
             setState(next as FixtureState);
             setRunId("");
+            setDeliveryFilter("all");
             setFilter("");
             setPage(0);
           }}>
@@ -127,6 +135,48 @@ function App() {
               <div><dt>Related tasks</dt><dd>{linkedTasks.map((task) => task.title).join(", ") || "No related tasks."}</dd></div>
             </dl>
           </section>}
+
+          <section className="panel delivery-panel" aria-labelledby="delivery-heading">
+            <div className="fixtures">
+              <div>
+                <h2 id="delivery-heading">Outbox deliveries</h2>
+                <p className="muted">Synthetic delivery status and attempt counts.</p>
+              </div>
+              <label className="control">
+                <span>Delivery status</span>
+                <select value={deliveryFilter} onChange={(event) => {
+                  const status = event.target.value;
+                  if (status === "all" || Object.hasOwn(deliveryStatuses, status)) {
+                    setDeliveryFilter(status as DeliveryStatus | "all");
+                  }
+                }}>
+                  <option value="all">All deliveries</option>
+                  {Object.entries(deliveryStatuses).map(([status, details]) => (
+                    <option key={status} value={status}>{details.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="delivery-count muted" role="status">
+              {deliveries.length === 0
+                ? "No deliveries match this status."
+                : `${deliveries.length} of ${snapshot.deliveries.length} deliveries`}
+            </p>
+            {deliveries.length > 0 && <table>
+              <caption className="sr-only">Synthetic outbox deliveries</caption>
+              <thead><tr><th scope="col">Event / channel</th><th scope="col">Status</th>
+                <th scope="col">Attempts</th></tr></thead>
+              <tbody>{deliveries.map((delivery) => (
+                <tr key={`${delivery.eventId}:${delivery.channel}`}>
+                  <td>{delivery.eventId}<span className="muted delivery-channel">{delivery.channel}</span></td>
+                  <td><Badge variant={deliveryStatuses[delivery.status].variant} radius="full">
+                    {deliveryStatuses[delivery.status].label}
+                  </Badge></td>
+                  <td>{delivery.attempts}</td>
+                </tr>
+              ))}</tbody>
+            </table>}
+          </section>
 
           <section className="panel" aria-labelledby="tasks-heading">
             <div className="fixtures">

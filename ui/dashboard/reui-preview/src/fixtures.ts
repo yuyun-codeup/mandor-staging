@@ -44,10 +44,31 @@ type FixtureEvent =
       readonly reason: string;
     };
 
+export const deliveryStatuses = {
+  delivered: { label: "Delivered", variant: "success-light" },
+  pending: { label: "Pending", variant: "info-light" },
+  dead_letter: { label: "Dead-letter", variant: "warning-light" },
+} as const;
+
+export type DeliveryStatus = keyof typeof deliveryStatuses;
+
+type FixtureDelivery = {
+  readonly eventId: string;
+  readonly channel: "Audit" | "Notification";
+  readonly status: DeliveryStatus;
+  readonly attempts: number;
+};
+
+const currentDeliveries: readonly FixtureDelivery[] = [
+  { eventId: "evt_041", channel: "Audit", status: "delivered", attempts: 1 },
+  { eventId: "evt_040", channel: "Notification", status: "pending", attempts: 0 },
+];
+
 type FixtureSnapshot = {
   readonly runs: ReadonlyArray<(typeof runs)[number]>;
   readonly tasks: readonly Task[];
   readonly events: readonly FixtureEvent[];
+  readonly deliveries: readonly FixtureDelivery[];
 };
 
 const completedEvent = { kind: "run.completed", id: "evt_041", runId: "run_024" } as const;
@@ -55,10 +76,15 @@ const healthy: FixtureSnapshot = {
   runs: runs.filter((run) => run.status !== "UNKNOWN"),
   tasks,
   events: [completedEvent],
+  deliveries: currentDeliveries,
 };
 
 const incident: FixtureSnapshot = {
   runs,
+  deliveries: [
+    ...currentDeliveries,
+    { eventId: "evt_042", channel: "Notification", status: "dead_letter", attempts: 3 },
+  ],
   tasks: tasks.map((task): Task => task.id === "task_184"
     ? { ...task, stage: "held", runId: "run_022" }
     : task),

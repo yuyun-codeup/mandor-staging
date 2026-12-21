@@ -78,7 +78,11 @@ footer { padding-top: 1.5rem; font-size: .8rem; }
   *, *::after, *::before { transition: none !important; scroll-behavior: auto !important; }
 }
 
-.queue-panel, .run-panel { margin-bottom: 1rem; }
+.queue-panel, .run-panel, .delivery-panel { margin-bottom: 1rem; }
+.delivery-panel th:nth-child(1) { width: 38%; }
+.delivery-panel th:nth-child(2) { width: 39%; }
+.delivery-channel { display: block; font-size: .8rem; }
+.delivery-count { margin-block: .75rem .2rem; font-size: .875rem; }
 .queue-counts, .run-facts { display: grid; gap: .8rem; margin-top: .75rem; }
 .queue-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .queue-counts div { border-inline-start: .18rem solid var(--color-primary); padding-inline-start: .6rem; }
