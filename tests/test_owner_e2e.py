@@ -10,6 +10,7 @@ _CASES = (
     "owner_task_to_reviewed_publish",
     "dispatch_retry_and_reconcile",
     "publish_and_artifact_denials",
+    "review_binding_denials",
 )
 
 
@@ -55,6 +56,7 @@ def test_unexpected_error_sanitized_and_rest_of_pack_still_runs(tmp_path, monkey
         {"scenario": _CASES[0], "status": "failed", "reason": "unexpected_error"},
         {"scenario": _CASES[1], "status": "passed"},
         {"scenario": _CASES[2], "status": "passed"},
+        {"scenario": _CASES[3], "status": "passed"},
     ]
     assert list(tmp_path.iterdir()) == []
 
@@ -70,7 +72,7 @@ def test_unexpected_publish_acceptance_fails_the_denial_case(monkeypatch):
     monkeypatch.setattr(owner_e2e.FakePublisher, "publish", unsafe)
     report = owner_e2e.run_owner_e2e()
     assert report["passed"] is False
-    assert report["scenarios"][-1] == {
+    assert report["scenarios"][2] == {
         "scenario": _CASES[2], "status": "failed", "reason": "unexpected_acceptance",
     }
 
@@ -82,3 +84,10 @@ def test_cli_rejects_arguments_without_echoing_them():
     )
     assert run.returncode == 2
     assert not run.stdout and run.stderr == "This fixture command accepts no arguments.\n"
+
+def test_review_evidence_failures_do_not_call_fake_publisher(tmp_path, monkeypatch):
+    def unexpected_publish(*args, **kwargs):
+        raise AssertionError("Invalid fixture evidence reached fake SCM")
+
+    monkeypatch.setattr(owner_e2e.FakePublisher, "publish", unexpected_publish)
+    owner_e2e._review_binding_denials(tmp_path)
