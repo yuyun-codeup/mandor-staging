@@ -6,6 +6,7 @@ export const fixtureStates = {
   loading: { label: "Loading", title: "Loading snapshot", note: "No data is shown until a snapshot is available.", variant: "info", showRows: false },
   error: { label: "Error", title: "Could not load snapshot", note: "No project data is available.", variant: "destructive", showRows: false },
   denied: { label: "Permission denied", title: "Permission denied", note: "Project runs and tasks are not shown.", variant: "destructive", showRows: false },
+  incident: { label: "Dead-letter", title: "Dead-letter snapshot", note: "Showing a synthetic attempt that needs review.", variant: "warning", showRows: true },
 } as const;
 export type FixtureState = keyof typeof fixtureStates;
 
@@ -21,6 +22,42 @@ export const tasks = [
   { id: "task_181", title: "Validate artifact head", description: "Fixture only. No provider or artifact accessed." },
 ] as const;
 
-export function readSnapshot(state: FixtureState) {
-  return fixtureStates[state].showRows ? { runs, tasks } : null;
+type FixtureEvent =
+  | { readonly kind: "run.completed"; readonly id: string; readonly runId: string }
+  | {
+      readonly kind: "attempt.dead_lettered";
+      readonly id: string;
+      readonly runId: string;
+      readonly attemptId: string;
+      readonly reason: string;
+    };
+
+type FixtureSnapshot = {
+  readonly runs: ReadonlyArray<(typeof runs)[number]>;
+  readonly tasks: typeof tasks;
+  readonly events: readonly FixtureEvent[];
+};
+
+const completedEvent = { kind: "run.completed", id: "evt_041", runId: "run_024" } as const;
+const healthy: FixtureSnapshot = {
+  runs: runs.filter((run) => run.status !== "UNKNOWN"),
+  tasks,
+  events: [completedEvent],
+};
+
+const incident: FixtureSnapshot = {
+  runs,
+  tasks,
+  events: [
+    completedEvent,
+    {
+      kind: "attempt.dead_lettered", id: "evt_042", runId: "run_022", attemptId: "att_019",
+      reason: "The fixture retry limit was reached without a completion report.",
+    },
+  ],
+};
+
+export function readSnapshot(state: FixtureState): FixtureSnapshot | null {
+  if (!fixtureStates[state].showRows) return null;
+  return state === "incident" ? incident : healthy;
 }
