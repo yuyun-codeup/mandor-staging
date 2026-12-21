@@ -100,3 +100,39 @@ def test_missing_binding_and_invalid_scope_do_not_return_quota(store, access):
         assert result["error"]["code"] == "invalid_request"
         assert "data" not in result
     assert access.audit() == before
+
+
+def test_quota_audit_attributes_each_read_to_its_bound_principal(store, access):
+    envelope = {
+        "kind": "query",
+        "name": "project_quota_audit",
+        "correlation_id": "fixture-quota-panel",
+        "payload": {
+            "project_id": "alpha",
+            "metadata": {"actor_id": "fixture-display", "role": "viewer", "panel": "quota"},
+        },
+    }
+    start = len(access.audit())
+    decisions = [
+        ("fixture-auditor", Role.AUDITOR, True),
+        ("fixture-worker", Role.WORKER, False),
+    ]
+    for actor, role, allowed in decisions:
+        binding = LocalProjectQuotaView(access, "alpha", actor, role)
+        transport = LocalTransport(ApplicationBoundary(store=store, project_quota_view=binding))
+        response = transport.handle(envelope)
+        assert response["correlation_id"] == envelope["correlation_id"]
+        assert response["ok"] is allowed
+        if allowed:
+            assert response["data"]["remaining"]["queue_depth"] == 2
+        else:
+            assert response["error"]["code"] == "forbidden"
+            assert "data" not in response
+
+    assert [
+        (record.actor_id, record.role, record.allowed, record.action, record.reason_code)
+        for record in access.audit()[start:]
+    ] == [
+        ("fixture-auditor", "auditor", True, "audit", "authorized"),
+        ("fixture-worker", "worker", False, "audit", "role_denied"),
+    ]
