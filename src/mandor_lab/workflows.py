@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass
 from threading import RLock
@@ -66,6 +67,7 @@ def _parse_minimal_yaml(document: str) -> Mapping[str, Any]:
 
     if not isinstance(document, str) or not document.strip():
         raise WorkflowValidationError("workflow YAML must be a non-empty string")
+    document = textwrap.dedent(document)
     try:
         parsed = json.loads(document)
     except json.JSONDecodeError:
