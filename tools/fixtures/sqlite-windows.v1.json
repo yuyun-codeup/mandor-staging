@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "previous": {
+    "series": "synthetic-two-writer",
+    "ordinal": 1,
+    "operations": 1000,
+    "busy_errors": 1,
+    "p95_us": 250000,
+    "p99_us": 600000,
+    "duplicate_mutation": false,
+    "unresolved_unknown": false,
+    "unbounded_wal": false,
+    "failed_checkpoint": false
+  },
+  "current": {
+    "series": "synthetic-two-writer",
+    "ordinal": 2,
+    "operations": 1000,
+    "busy_errors": 1,
+    "p95_us": 250000,
+    "p99_us": 600000,
+    "duplicate_mutation": false,
+    "unresolved_unknown": false,
+    "unbounded_wal": false,
+    "failed_checkpoint": false
+  }
+}
