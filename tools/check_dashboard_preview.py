@@ -55,6 +55,9 @@ def check_preview(browser, label, width, height, origin, output):
         if state in {"ready", "stale", "degraded"}:
             expect(rows).to_have_count(3)
             expect(rows.last).to_contain_text("UNKNOWN")
+            if width <= 460:
+                table = page.locator(".reui-table-wrap")
+                assert table.evaluate("node => node.scrollWidth <= node.clientWidth")
             expect(page.locator("#audit")).to_contain_text("Dead-letter requires review")
             if state != "ready":
                 expect(page.locator(".reui-hero-health")).to_have_count(0)

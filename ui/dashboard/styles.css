@@ -170,3 +170,14 @@ code { color: var(--reui-brand-bright); font-size: .88em; }
 @media (max-width: 760px) { .reui-content-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .reui-nav[hidden] { display: none; }
+
+@media (max-width: 460px) {
+  .reui-table { min-width: 0; table-layout: fixed; }
+  .reui-table th, .reui-table td { padding: .65rem .16rem; overflow-wrap: anywhere; }
+  .reui-table th { font-size: .62rem; }
+  .reui-table td { font-size: .75rem; }
+  .reui-table th:nth-child(1) { width: 21%; }
+  .reui-table th:nth-child(2) { width: 31%; }
+  .reui-table th:nth-child(3) { width: 27%; }
+  .reui-table .reui-status { font-size: .62rem; padding: .3rem .34rem; }
+}
