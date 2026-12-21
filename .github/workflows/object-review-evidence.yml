@@ -1,0 +1,38 @@
+name: Object review fixture evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor_lab/**"
+      - "tests/test_object_review_evidence.py"
+      - "docs/qa/object-review-evidence.md"
+      - ".github/workflows/object-review-evidence.yml"
+      - "pyproject.toml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor_lab/**"
+      - "tests/test_object_review_evidence.py"
+      - "docs/qa/object-review-evidence.md"
+      - ".github/workflows/object-review-evidence.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Mandor
+        run: python -m pip install -e .
+      - name: Verify scoped object review evidence
+        run: python -m mandor_lab.artifacts.review_rehearsal
