@@ -275,6 +275,13 @@ class ApplicationBoundary:
             return {"project_id": project, "remaining": remaining}
         if name == "metrics":
             return self.read_model.metrics(str(_required(payload, "project_id"))).safe_dict()
+        if name == "audit_page":
+            return self.read_model.audit_page(
+                _required(payload, "project_id"),
+                action=payload.get("action", ""),
+                page=payload.get("page", 0),
+                size=payload.get("size", 20),
+            )
         query_map = {
             "runs": self.read_model.list_runs,
             "jobs": self.read_model.list_jobs,

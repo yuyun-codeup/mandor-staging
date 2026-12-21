@@ -158,6 +158,30 @@ class OperatorReadModel:
         )
         return tuple(self._row("audit", project_id, row) for row in rows)
 
+    def audit_page(
+        self, project_id: str, *, action: str, page: int, size: int
+    ) -> dict[str, Any]:
+        """Read one stable, project-scoped audit page without fetching private fields."""
+        if not isinstance(project_id, str) or not project_id.strip():
+            raise ValueError("invalid audit project")
+        if not isinstance(action, str) or len(action) > 128:
+            raise ValueError("invalid audit action")
+        if type(page) is not int or not 0 <= page <= 1000:
+            raise ValueError("invalid audit page")
+        if type(size) is not int or not 1 <= size <= 100:
+            raise ValueError("invalid audit page size")
+        rows = self._connection.execute(
+            "SELECT audit_id, action, occurred_at FROM audit_records "
+            "WHERE project_id = ? AND (? = '' OR action = ?) "
+            "ORDER BY occurred_at, audit_id LIMIT ? OFFSET ?",
+            (project_id, action, action, size + 1, page * size),
+        ).fetchall()
+        return {
+            "project_id": project_id,
+            "items": [redact(dict(row)) for row in rows[:size]],
+            "has_next": len(rows) > size,
+        }
+
     def list_recovery(self, project_id: str, *, limit: int = 100) -> tuple[OperatorRow, ...]:
         rows = self._select(
             "recovery_records",

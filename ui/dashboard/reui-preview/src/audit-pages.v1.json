@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "groups": [
+    {
+      "action": "",
+      "pages": [
+        [
+          {
+            "audit_id": "audit_001",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:00:00Z"
+          },
+          {
+            "audit_id": "audit_002",
+            "action": "review.requested",
+            "occurred_at": "2026-01-15T10:02:00Z"
+          }
+        ],
+        [
+          {
+            "audit_id": "audit_003",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:03:00Z"
+          },
+          {
+            "audit_id": "audit_004",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:04:00Z"
+          }
+        ]
+      ]
+    },
+    {
+      "action": "review.requested",
+      "pages": [
+        [
+          {
+            "audit_id": "audit_002",
+            "action": "review.requested",
+            "occurred_at": "2026-01-15T10:02:00Z"
+          }
+        ]
+      ]
+    },
+    {
+      "action": "run.created",
+      "pages": [
+        [
+          {
+            "audit_id": "audit_001",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:00:00Z"
+          },
+          {
+            "audit_id": "audit_003",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:03:00Z"
+          }
+        ],
+        [
+          {
+            "audit_id": "audit_004",
+            "action": "run.created",
+            "occurred_at": "2026-01-15T10:04:00Z"
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,10 +1,10 @@
-# Preview integrasi ReUI (#72)
+# Dashboard operator ReUI · local/fake (#72)
 
-Preview kedua ini merender **Badge** dan **Alert** dari registry bebas ReUI
+Dashboard lokal ini merender **Badge** dan **Alert** dari registry bebas ReUI
 Keenthemes. Komponen yang dipakai, commit sumber, modifikasi import lokal dan
 lisensi MIT dicatat di [src/vendor/reui](./src/vendor/reui/README.md). Shell
-dan kontrol navigasi masih native; ini belum menggantikan preview statis di
-`ui/dashboard/index.html` atau menutup #72.
+dan kontrol navigasi memakai HTML semantik. Titik masuk fitur #72 adalah build
+Vite di direktori ini; `ui/dashboard/index.html` tetap demo lama secara terpisah.
 
 ## Menjalankan
 
@@ -54,7 +54,7 @@ filter; ketika akses ditolak seluruh panel tidak dirender.
 
 ## Kontrak fixture audit v1
 
-Panel **Project audit** membaca `src/audit-fixture.v1.json` saat build. Untuk
+Snapshot dasar audit tercatat di `src/audit-fixture.v1.json`. Untuk
 membandingkan dengan model kanonik, jalankan `python tools/dashboard_audit_fixture.py`
 dari root repo setelah memasang paket lokal. Generator selalu memakai dua proyek
 sintetis dalam SQLite in-memory; hanya ID audit, aksi, dan timestamp UTC dari
@@ -62,8 +62,10 @@ proyek terpilih yang masuk ke JSON. Actor dan payload tidak disalin. Tes pytest
 membandingkan hasil generator dengan fixture yang dipakai Chromium. Bagian preview
 lain masih memakai fixture tampilan sendiri; ini bukan koneksi backend atau staging.
 
-Panel audit memfilter snapshot per proyek berdasarkan aksi sebelum membaginya
-menjadi halaman dua baris dalam urutan model. Perubahan filter atau state
+Panel audit mengambil halaman dari `src/audit-pages.v1.json`. Untuk membuat
+ulang katalog, jalankan `python tools/dashboard_audit_fixture.py --pages`.
+Query `audit_page` memfilter **di SQLite** berdasarkan proyek dan aksi sebelum
+membagi data menjadi halaman dua baris; urutan stabil memakai waktu dan ID. Perubahan filter atau state
 mengatur ulang halaman. Paginasi hanya mencakup snapshot fixture yang tersedia,
 bukan klaim paginasi database produksi. Saat akses ditolak, tabel dan kontrol
 tidak dirender. CI Chromium memeriksa perpindahan halaman dan reset tersebut.
@@ -73,7 +75,7 @@ lalu meminta query `audit` lewat `LocalTransport` dan `ApplicationBoundary`.
 Proyeksi hanya menerima baris audit proyek sintetis yang ditetapkan. Kegagalan
 query atau scope yang tidak cocok menghentikan ekspor tanpa snapshot parsial.
 Browser tetap memakai JSON saat build; tidak ada endpoint staging atau klaim
-autentikasi produksi. Filter dan paginasi tetap bekerja pada snapshot tersebut.
+autentikasi produksi. Pilihan filter dan halaman dibatasi katalog hasil query tersebut.
 
 ## Daftar run dari query lokal
 
@@ -85,3 +87,19 @@ bukan waktu. Query yang gagal, salah proyek, atau melebihi batas 16 run ditolak.
 Status run bersumber dari enum run; insiden pada attempt tidak mengubah status
 run menjadi UNKNOWN. Waktu mulai, ID attempt, dan relasi task di panel detail
 adalah konteks sintetis UI terpisah, bukan keluaran query tersebut.
+
+## Matriks penerimaan #72
+
+| Kriteria | Bukti yang bisa diperiksa |
+| --- | --- |
+| Shell ReUI, ringkasan proyek/antrean/run, detail task/run | Build dari `index.html` direktori ini, Badge dan Alert MIT asli, token tema bersama, tabel semantik dan kontrol berlabel. |
+| Query, filter, paginasi dan isolasi proyek | `audit_page` di application/read boundary; pytest membandingkan halaman aktual dari SQLite baca-saja dengan JSON yang dirender. Proyek kedua tidak ikut. Proyeksi jobs dan runs juga diperiksa terhadap query asli; metadata tampilan lainnya adalah fixture. |
+| UNKNOWN, dead-letter dan stale | Pilih Dead-letter untuk hasil dispatch UNKNOWN (tidak sama dengan status run), jumlah antrean dan detail attempt; Stale menandai snapshot lama. Ready tidak menampilkan insiden palsu. |
+| Loading, empty, error, denied, degraded/offline | Chromium memilih tiap state; pada denied serta state tanpa data tidak ada record atau kontrol proyek. |
+| Keyboard, fokus, kontras, reduced motion | Chromium memeriksa fokus keyboard, disclosure dan filter, outline fokus, kontras teks pada panel/kontrol, dan mode reduced motion pada ukuran desktop/narrow. |
+| Tanpa mutasi atau akses luar saat runtime | Hanya GET aset build melalui loopback. Tes melarang request data, mutasi, origin eksternal dan WebSocket. Tidak ada credential, CDN runtime atau provider. |
+| Bukti visual dan reproduksibilitas | Job **ReUI component preview QA** membuka entry point build yang sama dan menyimpan 16 PNG (8 state × 2 viewport), manifest, serta SHA. CI utama menguji pytest dan Ruff. |
+
+Batas verifikasi: ini membuktikan fitur operator **lokal dan read-only**.
+Screenshot sintetis bukan bukti staging, aksesibilitas seluruh produk, maupun
+sign-off. Integrasi dashboard penuh #27 dan gerbang staging #12 tetap terpisah.

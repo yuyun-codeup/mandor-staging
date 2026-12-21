@@ -1,20 +1,14 @@
 import { useState } from "react";
-import type { AuditRow } from "./fixtures";
+import type { AuditGroup } from "./fixtures";
 
 type AuditQuery = Readonly<{ action: string; page: number }>;
-const pageSize = 2;
-
-// Read only from the scoped, sanitized snapshot in canonical read-model order.
-function readAuditPage(records: readonly AuditRow[], query: AuditQuery) {
-  const matches = query.action ? records.filter(row => row.action === query.action) : records;
-  const pages = Math.ceil(matches.length / pageSize);
-  const page = Math.min(query.page, Math.max(0, pages - 1));
-  return { items: matches.slice(page * pageSize, (page + 1) * pageSize), page, pages };
-}
-
-export function AuditPanel({ records }: { records: readonly AuditRow[] }) {
+// The application read boundary evaluates these pages when the offline fixture is built.
+export function AuditPanel({ groups }: { groups: readonly AuditGroup[] }) {
   const [query, setQuery] = useState<AuditQuery>({ action: "", page: 0 });
-  const { items, page, pages } = readAuditPage(records, query);
+  const group = groups.find(candidate => candidate.action === query.action);
+  const pages = group?.pages.length ?? 0;
+  const page = Math.min(query.page, Math.max(0, pages - 1));
+  const items = group?.pages[page] ?? [];
   return (
     <section className="panel run-panel" aria-labelledby="audit-heading">
       <h2 id="audit-heading">Project audit</h2>
@@ -22,7 +16,7 @@ export function AuditPanel({ records }: { records: readonly AuditRow[] }) {
       <label className="control"><span>Audit action</span>
         <select value={query.action} onChange={event => setQuery({ action: event.target.value, page: 0 })}>
           <option value="">All actions</option>
-          {Array.from(new Set(records.map(row => row.action))).sort().map(action =>
+          {groups.map(group => group.action).filter(Boolean).map(action =>
             <option key={action} value={action}>{action}</option>
           )}
         </select>
