@@ -8,12 +8,12 @@ from mandor_lab.github.wakeup import (
     HmacEnvelopeSigner,
     WakeupConflict,
     WakeupEnvelope,
+    WakeupError,
     WakeupExpired,
     WakeupGuard,
     WakeupKind,
     WakeupOutcome,
     WakeupReconciler,
-    WakeupError,
 )
 
 
@@ -133,7 +133,7 @@ def test_reconciler_separates_wakeup_from_completion_and_bounds_retries() -> Non
     assert accepted.outcome is WakeupOutcome.ACCEPTED
     acknowledged = reconciler.acknowledge("delivery-1")
     assert acknowledged.outcome is WakeupOutcome.ACKNOWLEDGED
-    assert "completion" not in acknowledged.reason
+    assert acknowledged.kind is WakeupKind.WAKE_UP
 
     completion = make_envelope(
         kind=WakeupKind.COMPLETION,
