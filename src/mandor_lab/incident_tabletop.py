@@ -206,14 +206,12 @@ def _restore_fixture_outcomes() -> tuple[Observation, Observation]:
             graph = export_fixture_graph(connection, **scope)
         # A fabricated broken relationship must be rejected before restoring anything.
         broken = dict(graph, steps=[dict(graph["steps"][0], run_id="fixture-run-9")])
-        rejected = False
         try:
             with restore_fixture_graph(broken, bound_project=project):
-                rejected = False
+                raise RuntimeError("invalid fixture restore was accepted")
         except RestorePlanError as error:
-            rejected = str(error) == "invalid_fixture_manifest"
-        if not rejected:
-            raise RuntimeError("invalid fixture restore was accepted")
+            if str(error) != "inconsistent_project_graph":
+                raise
         with (
             restore_fixture_graph(graph, bound_project=project) as restored,
             restored.transaction() as connection,
