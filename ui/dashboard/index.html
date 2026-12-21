@@ -33,26 +33,43 @@
         <header class="reui-topbar">
           <div>
             <p class="reui-eyebrow">Project / mandor-demo</p>
-            <h1>Good afternoon, operator</h1>
+            <h1>Operator overview</h1>
           </div>
           <div class="reui-topbar-actions">
             <span class="reui-pill reui-pill--neutral">FAKE / LOCAL</span>
-            <button class="reui-icon-button" type="button" aria-label="Open notifications">
-              <span aria-hidden="true">◌</span>
-            </button>
-            <button class="reui-avatar" type="button" aria-label="Open operator profile">OP</button>
+            <span class="reui-avatar fixture-avatar" aria-label="Demo operator">OP</span>
           </div>
         </header>
 
+        <section class="reui-card fixture-controls" aria-labelledby="fixture-title">
+          <div>
+            <p class="reui-eyebrow">Preview controls</p>
+            <h2 id="fixture-title">Read-model fixture</h2>
+          </div>
+          <label for="fixture-state">View state
+            <select id="fixture-state">
+              <option value="ready">Ready</option>
+              <option value="stale">Stale</option>
+              <option value="degraded">Degraded / offline</option>
+              <option value="empty">Empty</option>
+              <option value="loading">Loading</option>
+              <option value="error">Error</option>
+              <option value="denied">Permission denied</option>
+            </select>
+          </label>
+        </section>
+        <p id="fixture-status" class="fixture-status" role="status"></p>
+        <div id="read-model"></div>
+        <template id="read-model-template">
         <section class="reui-hero" aria-labelledby="project-health-title">
           <div>
             <p class="reui-eyebrow">Project health</p>
-            <h2 id="project-health-title">Everything is under control.</h2>
+            <h2 id="project-health-title">One attempt needs review.</h2>
             <p class="reui-muted">A read-only view of the local Mandor control plane.</p>
           </div>
           <div class="reui-hero-health">
             <span class="reui-health-ring" aria-hidden="true">98%</span>
-            <span><strong>Healthy</strong><small>Last checked 2 min ago</small></span>
+            <span><strong>Fixture snapshot</strong><small>Captured 2 min ago</small></span>
           </div>
         </section>
 
@@ -86,9 +103,7 @@
                 <p class="reui-eyebrow">Execution</p>
                 <h2>Recent runs</h2>
               </div>
-              <button class="reui-button reui-button--ghost" type="button" data-action="view-all-runs">
-                View all
-              </button>
+              <span class="reui-pill">Latest 3</span>
             </div>
             <div class="reui-table-wrap">
               <table class="reui-table">
@@ -114,7 +129,7 @@
               <div>
                 <strong>Dead-letter requires review</strong>
                 <p>Attempt <code>att_019</code> stopped after a provider-neutral timeout.</p>
-                <button class="reui-text-button" type="button" data-action="open-dead-letter">Open details <span aria-hidden="true">→</span></button>
+                <details><summary>Attempt details</summary><p>Local callback fixture: no completion event was received.</p></details>
               </div>
             </div>
             <div class="reui-alert reui-alert--info">
@@ -139,8 +154,14 @@
             </label>
           </div>
           <div id="task-list" class="reui-task-list" aria-live="polite"></div>
+          <nav class="fixture-pages" aria-label="Task pages">
+            <button class="reui-button reui-button--ghost" type="button" id="previous-page">Previous</button>
+            <span id="page-info"></span>
+            <button class="reui-button reui-button--ghost" type="button" id="next-page">Next</button>
+          </nav>
         </section>
 
+        </template>
         <footer class="reui-footer">
           <span>Mandor local preview</span>
           <span>Read-only · No provider access</span>

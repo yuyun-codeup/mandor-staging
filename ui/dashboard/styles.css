@@ -150,3 +150,23 @@ code { color: var(--reui-brand-bright); font-size: .88em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.fixture-controls, .fixture-pages { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.fixture-controls { padding: 1rem 1.35rem; flex-wrap: wrap; }
+.fixture-controls h2 { margin: .25rem 0 0; font-size: 1rem; }
+.fixture-controls label { color: var(--reui-muted); font-size: .85rem; }
+.fixture-controls select { margin-left: .4rem; background: var(--reui-bg); color: var(--reui-text); border: 1px solid var(--reui-border); border-radius: .5rem; padding: .5rem; font: inherit; }
+.fixture-status { color: var(--reui-muted); line-height: 1.5; margin: .75rem 0 1.2rem; }
+.fixture-status[data-state="stale"], .fixture-status[data-state="degraded"] { color: var(--reui-warning); }
+.fixture-pages { justify-content: flex-end; margin-top: 1rem; font-size: .8rem; }
+.fixture-pages button:disabled { opacity: .5; cursor: default; }
+.fixture-avatar { display: grid; place-items: center; }
+.reui-main, .reui-panel, #read-model { min-width: 0; }
+.reui-app-shell summary { cursor: pointer; }
+.reui-app-shell :is(summary, button, a, input, select):focus-visible { outline: 2px solid var(--reui-brand-bright); outline-offset: 3px; }
+.reui-task details { min-width: 0; }
+.reui-task details p { margin: .5rem 0 0; color: var(--reui-muted); }
+.reui-task small { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .reui-content-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.reui-nav[hidden] { display: none; }

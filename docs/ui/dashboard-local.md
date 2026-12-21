@@ -1,28 +1,35 @@
-# Dashboard ReUI local/fake
+# Preview dashboard lokal (#72)
 
-Sub-slice ini menyediakan preview dashboard operator yang read-only dengan fixture
-local/fake. Ini bukan dashboard production dan tidak melakukan network, provider,
-credential, publish, deployment, atau mutation.
+Dari root repo: `python -m http.server 8000 --bind 127.0.0.1 --directory ui/dashboard`.
+Buka `http://127.0.0.1:8000`. Pilih **View state** untuk menampilkan
+ready, stale, degraded/offline, empty, loading, error, atau permission denied.
+Semua data adalah fixture. Tidak ada akun, provider, telemetri, atau operasi tulis.
 
-## Menjalankan preview
+Saat snapshot tersedia, gunakan **Filter tasks** dan **Previous/Next** untuk
+menelusuri task. Dari kotak filter, tekan Tab lalu Enter untuk membuka detail
+task pertama. Mode tanpa snapshot menghapus data, bukan menampilkan metrik nol
+atau angka lama seolah-olah masih berlaku.
 
-Dari root repository, jalankan server lokal sederhana:
+## Verifikasi dan bukti
 
-```bash
-python -m http.server 8000 --directory ui/dashboard
-```
+Pada PR yang mengubah preview, job **Dashboard fixture QA** memuat halaman
+melalui server loopback, memeriksa interaksi keyboard, filter/paginasi, status
+fixture, error JS, dan overflow dokumen. Job menolak permintaan halaman ke
+origin lain. Instalasi alat/browser CI terpisah dari runtime dashboard.
 
-Buka `http://127.0.0.1:8000` pada browser lokal. Server tersebut hanya untuk
-preview operator; tidak ada provider atau credential yang digunakan.
+Unduh artifact `dashboard-fixtures-<run>-<attempt>` dari run yang lulus.
+Manifest mencatat SHA checkout yang benar-benar diuji, versi Chromium, viewport,
+dan daftar fixture. PNG desktop 1366×900 dan narrow 390×844 diambil dari render
+browser, bukan mockup. Screenshot adalah **bukti lokal**, bukan persetujuan
+visual oleh operator dan bukan hasil rehearsal staging.
+Untuk mengulang: instal Playwright Python 1.56.0 dan browser Chromium untuk
+versi tersebut, lalu jalankan
+`python tools/check_dashboard_preview.py --output /tmp/mandor-dashboard-evidence`.
 
-## Cakupan
+## Batas ReUI
 
-- overview project, queue/run summary, dan detail task/run;
-- state success, running, UNKNOWN, loading, empty, error, permission, dan degraded;
-- fixture read model provider-neutral;
-- ReUI tokens dan komponen responsif/accessibility dasar.
-
-## Bukti
-
-Screenshot/visual review harus dicatat pada PR saat reviewer menjalankan preview.
-Sub-slice ini tidak mengklaim bukti staging atau production.
+Shell preview menggunakan HTML, JavaScript, dan CSS lokal dengan nama kelas
+`reui-*`. Nama kelas itu bukan bukti bahwa komponen dari library ReUI yang
+diminta sudah terintegrasi. Verifikasi/adopsi komponen ReUI aktual dan review
+visual terhadap screenshot tetap diperlukan sebelum menyatakan #72 selesai.
+#27 dan gate staging #12 tetap terpisah.
