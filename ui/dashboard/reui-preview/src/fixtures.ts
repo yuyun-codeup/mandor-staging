@@ -1,5 +1,6 @@
 import auditFixture from "./audit-fixture.v1.json";
 import backlogFixture from "./dispatch-backlog.v1.json";
+import runFixture from "./runs.v1.json";
 
 export const fixtureStates = {
   ready: { label: "Ready", title: "Snapshot ready", note: "Showing the synthetic project snapshot.", variant: "success", showRows: true },
@@ -13,11 +14,29 @@ export const fixtureStates = {
 } as const;
 export type FixtureState = keyof typeof fixtureStates;
 
-export const runs = [
-  { id: "run_024", workflow: "feature-build", status: "Success", variant: "success-light", startedAt: "2026-01-15T10:10:00Z", attemptId: "att_021" },
-  { id: "run_023", workflow: "quality-check", status: "Running", variant: "info-light", startedAt: "2026-01-15T10:05:00Z", attemptId: "att_020" },
-  { id: "run_022", workflow: "incident-rehearsal", status: "UNKNOWN", variant: "warning-light", startedAt: "2026-01-15T10:00:00Z", attemptId: "att_019" },
-] as const;
+type QueryRun = { run_id: string; workflow_id: string; state: string };
+
+function runPresentation(state: string) {
+  switch (state) {
+    case "pending": return { status: "Pending", variant: "invert-light" } as const;
+    case "running": return { status: "Running", variant: "info-light" } as const;
+    case "succeeded": return { status: "Succeeded", variant: "success-light" } as const;
+    case "failed": return { status: "Failed", variant: "destructive-light" } as const;
+    case "cancelled": return { status: "Cancelled", variant: "invert-light" } as const;
+    default: throw new Error("Invalid fixture run state");
+  }
+}
+
+function presentRun(row: QueryRun) {
+  return { id: row.run_id, workflow: row.workflow_id, ...runPresentation(row.state) };
+}
+
+// UI-only context. Timestamps, attempts and task links are not returned by the run projection.
+export const runContext: Readonly<Record<string, { startedAt: string; attemptId: string } | undefined>> = {
+  run_024: { startedAt: "2026-01-15T10:10:00Z", attemptId: "att_021" },
+  run_023: { startedAt: "2026-01-15T10:05:00Z", attemptId: "att_020" },
+  run_022: { startedAt: "2026-01-15T10:00:00Z", attemptId: "att_019" },
+};
 
 export const queueStages = {
   waiting: "Waiting", active: "Active", held: "Held", complete: "Complete",
@@ -28,7 +47,7 @@ type Task = {
   readonly title: string;
   readonly description: string;
   readonly stage: keyof typeof queueStages;
-  readonly runId: (typeof runs)[number]["id"] | null;
+  readonly runId: string | null;
 };
 
 const tasks: readonly Task[] = [
@@ -72,7 +91,7 @@ export type AuditRow = Readonly<{ audit_id: string; action: string; occurred_at:
 type FixtureSnapshot = {
   readonly dispatchBacklog: Readonly<Record<"pending" | "retry" | "unknown", number>>;
   readonly auditRows: readonly AuditRow[];
-  readonly runs: ReadonlyArray<(typeof runs)[number]>;
+  readonly runs: ReadonlyArray<ReturnType<typeof presentRun>>;
   readonly tasks: readonly Task[];
   readonly events: readonly FixtureEvent[];
   readonly deliveries: readonly FixtureDelivery[];
@@ -82,7 +101,7 @@ const completedEvent = { kind: "run.completed", id: "evt_041", runId: "run_024" 
 const healthy: FixtureSnapshot = {
   dispatchBacklog: backlogFixture.healthy,
   auditRows: auditFixture.items,
-  runs: runs.filter((run) => run.status !== "UNKNOWN"),
+  runs: runFixture.healthy.map(presentRun),
   tasks,
   events: [completedEvent],
   deliveries: currentDeliveries,
@@ -91,7 +110,7 @@ const healthy: FixtureSnapshot = {
 const incident: FixtureSnapshot = {
   dispatchBacklog: backlogFixture.incident,
   auditRows: auditFixture.items,
-  runs,
+  runs: runFixture.incident.map(presentRun),
   deliveries: [
     ...currentDeliveries,
     { eventId: "evt_042", channel: "Notification", status: "dead_letter", attempts: 3 },

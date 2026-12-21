@@ -67,7 +67,7 @@ def check_preview(browser, origin, output, name, width, height):
         expect(page.locator("#project-data")).to_have_attribute(
             "aria-busy", "true" if state == "loading" else "false"
         )
-        runs = page.get_by_role("region", name="Recent runs").locator("tbody tr")
+        runs = page.get_by_role("region", name="Project runs").locator("tbody tr")
         project = page.locator("#project-data")
         attention = page.get_by_role("region", name="Attention")
         queue = page.get_by_role("region", name="Queue summary")
@@ -95,16 +95,21 @@ def check_preview(browser, origin, output, name, width, height):
             inspect_run = run_detail.get_by_role("combobox", name="Inspect run")
             expect(inspect_run).to_have_value("run_024")
             expect(run_detail.locator("dd")).to_have_text([
-                "att_021", "Success", "2026-01-15T10:10:00Z", "Validate artifact head",
+                "att_021", "Succeeded", "2026-01-15T10:10:00Z", "Validate artifact head",
             ])
             expect(runs).to_have_count(3 if state == "incident" else 2)
+            expect(runs.nth(1).get_by_role("cell")).to_have_text(["run_023", "quality-check", "Running"])
+            expect(run_detail.locator("dt")).to_have_text([
+                "Attempt (UI fixture)", "Run status", "Started (UTC, UI fixture)", "Related tasks (UI fixture)",
+            ])
+            expect(project.get_by_text("run_outside", exact=True)).to_have_count(0)
             expect(attention).to_be_visible()
             badge = runs.first.locator("[data-slot=badge]")
-            expect(badge).to_have_text("Success")
+            expect(badge).to_have_text("Succeeded")
             badge_color = badge.evaluate("node => getComputedStyle(node).backgroundColor")
             assert badge_color not in {"transparent", "rgba(0, 0, 0, 0)"}
             if state == "incident":
-                expect(runs.last.locator("[data-slot=badge]")).to_have_text("UNKNOWN")
+                expect(runs.last.get_by_role("cell")).to_have_text(["run_022", "incident-rehearsal", "Running"])
                 note = attention.get_by_role("note")
                 expect(note).to_have_count(1)
                 expect(note).to_contain_text("Dead-letter requires review")
@@ -128,7 +133,7 @@ def check_preview(browser, origin, output, name, width, height):
                 inspect_run.press("End")
                 expect(inspect_run).to_have_value("run_022")
                 expect(run_detail.locator("dd")).to_have_text([
-                    "att_019", "UNKNOWN", "2026-01-15T10:00:00Z", "Review recovery evidence",
+                    "att_019", "Running", "2026-01-15T10:00:00Z", "Review recovery evidence",
                 ])
             else:
                 expect(attention.get_by_text("No attention events in this snapshot.")).to_be_visible()
@@ -139,6 +144,7 @@ def check_preview(browser, origin, output, name, width, height):
             expect(audit).to_have_count(0)
             expect(project).to_be_empty()
             expect(project.get_by_test_id("dispatch-backlog")).to_have_count(0)
+            expect(runs).to_have_count(0)
             expect(queue).to_have_count(0)
             expect(run_detail).to_have_count(0)
             expect(attention).to_have_count(0)
@@ -255,6 +261,7 @@ def main():
         "fixture_states": list(STATES),
         "checks": [
             "ReUI Badge/Alert", "keyboard", "filter/pagination", "loopback-only browser",
+            "project-scoped runs query with distinct fixture details",
             "event-driven attention", "denied suppression", "no mutation requests",
             "snapshot-derived queue counts", "keyboard run details", "task-to-run association",
             "read-only outbox and keyboard status filter", "project-scoped dispatch backlog",

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "healthy": [
+    {
+      "run_id": "run_024",
+      "workflow_id": "feature-build",
+      "state": "succeeded"
+    },
+    {
+      "run_id": "run_023",
+      "workflow_id": "quality-check",
+      "state": "running"
+    }
+  ],
+  "incident": [
+    {
+      "run_id": "run_024",
+      "workflow_id": "feature-build",
+      "state": "succeeded"
+    },
+    {
+      "run_id": "run_023",
+      "workflow_id": "quality-check",
+      "state": "running"
+    },
+    {
+      "run_id": "run_022",
+      "workflow_id": "incident-rehearsal",
+      "state": "running"
+    }
+  ]
+}

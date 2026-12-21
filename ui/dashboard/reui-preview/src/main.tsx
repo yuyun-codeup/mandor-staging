@@ -1,7 +1,7 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  deliveryStatuses, fixtureStates, queueStages, readSnapshot,
+  deliveryStatuses, fixtureStates, queueStages, readSnapshot, runContext,
   type DeliveryStatus, type FixtureState,
 } from "./fixtures";
 import { Alert, AlertDescription, AlertTitle } from "./vendor/reui/alert";
@@ -20,6 +20,7 @@ function App() {
   const fixture = fixtureStates[state];
   const snapshot = readSnapshot(state);
   const selectedRun = snapshot?.runs.find((run) => run.id === runId) ?? snapshot?.runs[0];
+  const context = selectedRun ? runContext[selectedRun.id] : undefined;
   const linkedTasks = snapshot?.tasks.filter((task) => task.runId === selectedRun?.id) ?? [];
   const queue = snapshot?.tasks.reduce((counts, task) => {
     counts[task.stage] += 1;
@@ -92,9 +93,10 @@ function App() {
           </section>
           <div className="columns">
             <section className="panel" aria-labelledby="runs-heading">
-              <h2 id="runs-heading">Recent runs</h2>
+              <h2 id="runs-heading">Project runs</h2>
+              <p className="muted">Local runs query, sorted by run ID.</p>
               <table>
-                <caption className="sr-only">Synthetic project runs</caption>
+                <caption className="sr-only">Project-scoped run snapshot</caption>
                 <thead><tr>
                   <th scope="col">Run</th><th scope="col">Workflow</th><th scope="col">Status</th>
                 </tr></thead>
@@ -134,10 +136,10 @@ function App() {
               </select>
             </label>
             <dl className="run-facts" aria-live="polite">
-              <div><dt>Attempt</dt><dd>{selectedRun.attemptId}</dd></div>
-              <div><dt>Status</dt><dd>{selectedRun.status}</dd></div>
-              <div><dt>Started (UTC)</dt><dd><time dateTime={selectedRun.startedAt}>{selectedRun.startedAt}</time></dd></div>
-              <div><dt>Related tasks</dt><dd>{linkedTasks.map((task) => task.title).join(", ") || "No related tasks."}</dd></div>
+              {context && <div><dt>Attempt (UI fixture)</dt><dd>{context.attemptId}</dd></div>}
+              <div><dt>Run status</dt><dd>{selectedRun.status}</dd></div>
+              {context && <div><dt>Started (UTC, UI fixture)</dt><dd><time dateTime={context.startedAt}>{context.startedAt}</time></dd></div>}
+              <div><dt>Related tasks (UI fixture)</dt><dd>{linkedTasks.map((task) => task.title).join(", ") || "No related tasks."}</dd></div>
             </dl>
           </section>}
 
