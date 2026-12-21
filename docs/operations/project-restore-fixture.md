@@ -11,6 +11,8 @@ pytest tests/test_project_restore.py tests/test_project_restore_plan.py
 
 Perintah pertama membuat sumber dan tujuan terpisah, membandingkan isi graf sesudah restore, lalu menutup keduanya. Keluaran sukses adalah JSON agregat: `evidence: "synthetic-only"`, `roundtrip: true`, `tasks: 1`, `runs: 1`, `steps: 1`. Perintah tidak memerlukan atau menggunakan database/operator nyata.
 
+Untuk rehearsal yang juga memulihkan kuota dan receipt setelah restart, gunakan [restore graf dan accounting fixture #130](project-quota-restore-fixture.md). Jalur graf in-memory di halaman ini tetap sama.
+
 ## Kontrak manifest v1
 
 `export_fixture_graph(connection, *, bound_project, requested_project)` dipanggil dalam transaksi sumber milik pemanggil. Preflight #97 memeriksa sumber disposable dan hubungan parent dalam snapshot yang sama. Masukan hanya fixture tepercaya; ID proyek, task, run dan step memakai pola `fixture-<jenis>-<1 sampai 9 digit ASCII>`. API menolak database berbasis file, schema tambahan, dan scope yang tidak cocok.
