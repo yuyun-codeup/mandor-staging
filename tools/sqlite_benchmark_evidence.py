@@ -25,7 +25,7 @@ def _window(value: object) -> FixtureWindow | None:
     if value is None:
         return None
     if not isinstance(value, dict):
-        raise ValueError("expected a synthetic window object or null")
+        raise TypeError("expected a synthetic window object or null")
     return FixtureWindow(**value)
 
 
