@@ -1,0 +1,30 @@
+{
+  "format": "mandor.fixture-release.v1",
+  "binding": {
+    "candidate": "fixture-example",
+    "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+    "run_id": "1001"
+  },
+  "checks": [
+    {
+      "binding": {
+        "candidate": "fixture-example",
+        "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+        "run_id": "1001"
+      },
+      "evidence_class": "fixture-ci",
+      "check": "ruff",
+      "result": "pass"
+    },
+    {
+      "binding": {
+        "candidate": "fixture-example",
+        "commit_sha": "1234567890abcdef1234567890abcdef12345678",
+        "run_id": "1001"
+      },
+      "evidence_class": "fixture-ci",
+      "check": "pytest",
+      "result": "pass"
+    }
+  ]
+}

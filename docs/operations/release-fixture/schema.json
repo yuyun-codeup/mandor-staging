@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic release candidate evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "mandor.fixture-release.v1"
+    },
+    "binding": {
+      "$ref": "#/$defs/binding"
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "$ref": "#/$defs/binding"
+          },
+          "evidence_class": {
+            "const": "fixture-ci"
+          },
+          "check": {
+            "enum": [
+              "pytest",
+              "ruff",
+              "browser",
+              "contract"
+            ]
+          },
+          "result": {
+            "const": "pass"
+          }
+        },
+        "required": [
+          "binding",
+          "evidence_class",
+          "check",
+          "result"
+        ]
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "check": {
+                "const": "pytest"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "check": {
+                "const": "ruff"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "required": [
+    "format",
+    "binding",
+    "checks"
+  ],
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "type": "string",
+          "pattern": "^fixture-[a-z0-9][a-z0-9-]{0,47}$"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      },
+      "required": [
+        "candidate",
+        "commit_sha",
+        "run_id"
+      ]
+    }
+  }
+}
