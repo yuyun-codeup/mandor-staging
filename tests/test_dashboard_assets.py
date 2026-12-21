@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 DASHBOARD_ROOT = Path(__file__).parents[1] / "ui" / "dashboard"
 
 
