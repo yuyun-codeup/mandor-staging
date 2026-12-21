@@ -27,6 +27,7 @@ from mandor_lab.artifacts import LocalArtifactStore
 from mandor_lab.domain.errors import DomainError, ErrorCode
 from mandor_lab.domain.states import AttemptState
 from mandor_lab.observability import AuditLog, OutboxConsumer, OutboxEvent, TransactionalOutbox
+from mandor_lab.review_evidence import FixtureReviewScope, ReviewBindingError, read_review_binding
 from mandor_lab.scheduler import FakeDispatcher, LaunchStatus, Scheduler
 from mandor_lab.storage import SQLiteStore
 
@@ -64,14 +65,14 @@ def _must_deny(code, action) -> None:
         raise _FixtureFailure("unexpected_acceptance")
 
 
-def _schedule(database):
+def _schedule(database, *, config_revision_id="default"):
     tracker = FakeTracker()
     task = tracker.create_task(_TASK, "Synthetic owner task")
     database.create_project(_PROJECT, "Synthetic project")
     database.create_task(task.task_id, _PROJECT, task.title, state=task.state)
     database.compare_and_set("tasks", _TASK, 1, {"state": "claimed"}, project_id=_PROJECT)
     database.compare_and_set("tasks", _TASK, 2, {"state": "running"}, project_id=_PROJECT)
-    database.create_run(_RUN, _PROJECT, _TASK, state="running")
+    database.create_run(_RUN, _PROJECT, _TASK, state="running", config_revision_id=config_revision_id)
     database.create_step(_STEP, _PROJECT, _RUN, state="ready")
     scheduler = Scheduler(database, owner_id="fixture-worker")
     args = {
@@ -110,13 +111,13 @@ def _finish_attempt(scheduler, dispatcher) -> bytes:
     return result.output.encode()
 
 
-def _review(database, artifact):
+def _review(database, artifact, *, backend="local"):
     with database.transaction() as con:
         con.execute(
             "INSERT INTO artifacts(artifact_id, project_id, digest, size_bytes, media_type,"
             " backend, uri, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (_ARTIFACT, _PROJECT, artifact.digest, artifact.size_bytes, artifact.media_type,
-             "local", artifact.uri, _STAMP),
+             backend, artifact.uri, _STAMP),
         )
         con.execute(
             """
@@ -154,50 +155,31 @@ def _review(database, artifact):
         )
 
 
+def _review_scope():
+    return FixtureReviewScope(_PROJECT, _EVENT, _APPROVAL, _GATE, _ARTIFACT, _ATTEMPT)
+
+
 def _publish_reviewed(database, artifacts, scm):
     """Consume persisted fixture evidence before the only fake SCM mutation."""
     with database.transaction() as con:
-        evidence = con.execute(
-            """
-            SELECT r.review_id, r.decision, r.reviewer_actor_id, r.payload_json,
-                   p.reviewed_head, p.target_ref, a.digest, a.uri, a.size_bytes
-            FROM publish_operations AS p
-            JOIN runs AS n ON n.project_id = p.project_id AND n.task_id = p.task_id
-            JOIN steps AS s ON s.project_id = n.project_id AND s.run_id = n.run_id
-            JOIN reviews AS r ON r.project_id = s.project_id AND r.run_id = s.run_id
-                             AND r.step_id = s.step_id
-            JOIN gates AS g ON g.project_id = r.project_id AND g.run_id = r.run_id
-                           AND g.step_id = r.step_id
-            JOIN artifacts AS a ON a.project_id = r.project_id
-            WHERE p.project_id = ? AND p.publish_operation_id = ? AND p.state = 'queued'
-              AND r.review_id = ? AND r.decision = 'approved'
-              AND g.gate_id = ? AND g.state = 'approved' AND g.reviewer_actor_id = r.reviewer_actor_id
-              AND a.artifact_id = ?
-            """,
-            (_PROJECT, _EVENT, _APPROVAL, _GATE, _ARTIFACT),
-        ).fetchone()
-        if evidence is None:
-            raise DomainError(ErrorCode.POLICY_FAILED, "Required fixture review is missing")
-        expected = {"artifact_digest": evidence["digest"], "reviewed_head": evidence["reviewed_head"]}
         try:
-            approved = json.loads(evidence["payload_json"])
-        except (TypeError, ValueError):
-            raise DomainError(ErrorCode.POLICY_FAILED, "Invalid fixture review evidence") from None
-        if approved != expected:
-            raise DomainError(ErrorCode.POLICY_FAILED, "Fixture review evidence does not match")
-        artifact = artifacts.get_metadata(evidence["digest"])
+            evidence = read_review_binding(con, _review_scope())
+        except ReviewBindingError:
+            raise DomainError(ErrorCode.POLICY_FAILED, "Required fixture review evidence is missing or invalid") from None
+        if evidence.backend != "local":
+            raise DomainError(ErrorCode.POLICY_FAILED, "This fixture publisher requires local evidence")
+        artifact = artifacts.get_metadata(evidence.digest)
         content = artifacts.get_bytes(artifact)
         if (
-            artifact.uri != evidence["uri"]
+            artifact.uri != evidence.uri
             or artifact.producer_attempt_id != _ATTEMPT
-            or len(content) != evidence["size_bytes"]
+            or len(content) != evidence.size_bytes
         ):
             raise DomainError(ErrorCode.POLICY_FAILED, "Fixture artifact evidence does not match")
     return FakePublisher(scm).publish(
         PublishRequest(
-            approved["reviewed_head"], _BASE, "fixture", evidence["target_ref"],
-            evidence["decision"] == "approved", reviewer_actor_id=evidence["reviewer_actor_id"],
-            approval_id=evidence["review_id"],
+            evidence.reviewed_head, _BASE, "fixture", evidence.target_ref, evidence.decision == "approved",
+            reviewer_actor_id=evidence.reviewer_actor_id, approval_id=evidence.approval_id,
         )
     )
 
