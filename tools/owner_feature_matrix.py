@@ -75,11 +75,12 @@ FEATURES = {
          ("test_project_quota_restore", "test_reopened_accounting_receipt_neither_authorizes_other_actor_nor_spends_twice")),
     ),
     "config-restart": Feature(
-        (8, 12, 135), ("test_config_sqlite",),
+        (8, 12, 135, 151), ("test_config_sqlite",),
         (("test_config_sqlite", "test_memory_injection_and_owner_cli"),
          ("test_config_sqlite", "test_additive_migration_and_local_application_reopen"),
          ("test_config_sqlite", "test_competing_pointer_moves_are_idempotent_or_stale_conflict"),
-         ("test_config_sqlite", "test_aba_and_rollback_audit_failure_are_fail_closed")),
+         ("test_config_sqlite", "test_aba_and_rollback_audit_failure_are_fail_closed"),
+         ("test_config_sqlite", "test_other_project_available_reference_cannot_be_seen_or_used")),
     ),
     "operator-readiness": Feature(
         (12, 31, 33, 53, 110),

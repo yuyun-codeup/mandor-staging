@@ -12,6 +12,16 @@ pytest tests/test_config_sqlite.py tests/test_config_topology.py tests/test_phas
 
 CLI menggunakan database disposable tanpa argumen dan mengeluarkan jumlah revisi serta status reopen, rollback, retry dan pin run. Tidak menyalin payload atau identity. Workflow CI menjalankan CLI tersebut dan menguji migrasi v3→v4, dua koneksi yang bersaing, scope, kegagalan audit, dan API melalui `LocalTransport`. Ini bukti lokal, bukan sign-off staging.
 
+## Switch dan rollback referensi dummy
+
+Latihan [#151](https://github.com/yuyun-codeup/mandor-staging/issues/151) memakai perintah yang sama dan mengecek sebagian SR-013 dalam fixture. Dua revisi menyimpan **label sintetis**, bukan nilai credential atau locator secret manager. Readiness query membaca revisi yang benar-benar aktif dari SQLite, hanya di proyek yang diikat, lalu memakai peta status tetap di memori. Tidak ada lookup network, env credential, atau resolver secret.
+
+- Awalnya, cek individual referensi lulus dari revisi A.
+- Sesudah switch ke B dan database dibuka ulang, cek individual gagal dengan `secret_reference_unavailable` walaupun revisi A masih ada. Label dummy yang tidak dikenal juga tidak tersedia; label hilang atau bentuk yang bukan dummy menghasilkan `missing_secret_reference`. Scope asing tidak dibaca dan evidence tetap unavailable.
+- Setelah rollback dan reopen berikutnya, cek individual kembali lulus. Hanya satu catatan audit rollback meski command dipanggil dua kali, dan pin legacy `default` serta pin run lama tidak berubah. Tidak ada enqueue, dispatch, event outbox, atau publish.
+
+Baca `reference_checks` pada output: `initial` lulus, `after_switch_reopen` gagal, dan `after_rollback_reopen` lulus. Laporan hanya berisi status, kode alasan, dan hitungan; bukan label, payload, atau identitas. `release_decision` tetap `HOLD` dan `publish_authorized` tetap `false`. Cek ini tidak membuat readiness keseluruhan sehat, membuktikan enforcement pada layanan, atau menyatakan rotasi/revoke/staging siap.
+
 ## Kontrak operasional lokal
 
 - Buat proyek terlebih dahulu. Command `create_config_revision` menyimpan snapshot satu revisi dengan version integer positif dan payload JSON maksimal 64 KiB. ID revisi dan version masing-masing unik **dalam proyek**, bukan global. Snapshot tidak bisa ditimpa; hasil baca juga tidak memakai alias mutable ke snapshot sumber.
