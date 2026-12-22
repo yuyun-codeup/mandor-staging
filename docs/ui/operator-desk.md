@@ -1,6 +1,64 @@
 # Dashboard operator Mandor: database lokal
 
-Dashboard ini membaca **satu project dari backup SQLite Mandor yang nyata, lokal dan tersegel**. Ini mode snapshot, bukan monitor database live dan bukan fixture. Launcher tidak membuat data, mengubah skema, menjalankan provider, atau membuka database produksi. Untuk data contoh tanpa sumber sendiri gunakan [preview fixture](../owner-preview.md).
+Dashboard ini membaca **satu project dari backup SQLite Mandor yang nyata, lokal dan tersegel**. Ini mode snapshot, bukan monitor database live. Launcher tidak membuat data, tidak punya fallback fixture, serta tidak mengubah skema atau menjalankan provider. Gunakan [SQLite contoh sintetis](#coba-tanpa-database-sendiri) untuk menguji launcher yang sama sebelum membuka backup sendiri.
+
+## Coba tanpa database sendiri
+
+Di Linux/macOS, dari root checkout Mandor yang bersih. Siapkan uv dan Python 3.11+:
+
+```sh
+uv sync --locked --python 3.11
+DEMO_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/mandor-sample.XXXXXX")"
+uv run --locked python -m mandor.dashboard.sample --output-dir "$DEMO_ROOT/desk"
+```
+
+Perintah terpisah ini hanya membuat **direktori baru** mode `0700` di dalam folder milikmu
+yang tidak writable oleh group/orang lain. Isinya satu file `operator-sample.sqlite` mode
+`0400`, diformat rollback-journal dan tanpa file pendamping. Jangan membuat `desk`
+terlebih dulu. Perintah menolak path yang sudah ada, tidak menerima database/kredensial,
+dan tidak membaca atau mengubah data milikmu. Bila ingin mengulang, buat `DEMO_ROOT` baru.
+
+**Aset untuk SHA yang sama.** Gunakan Node 24/npm untuk build dari checkout yang sama:
+
+```sh
+(cd ui/dashboard/reui-preview && npm ci --ignore-scripts && npm exec --offline -- vite build --config vite.local.config.mjs)
+ASSETS="$PWD/ui/dashboard/reui-preview/dist-local"
+```
+
+Tanpa npm, unduh ZIP `mandor-operator-assets-<run>-<attempt>` dari run hijau tepercaya pada
+[Local operator desk E2E](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/local-operator-desk.yml).
+Jangan pilih ZIP `local-operator-desk-…`: itu hanya screenshot dan bukti QA. Ekstrak ZIP aplikasi,
+atur `ASSETS` ke direktori yang berisi `local.html`, lalu jalankan kedua pemeriksaan ini dari
+root checkout sebelum melanjutkan:
+
+```sh
+ASSETS="/path/ke/folder-ekstrak"
+test "$(cat "$ASSETS/source-revision.txt")" = "$(git rev-parse HEAD)" &&
+  (cd "$ASSETS" && shasum -a 256 -c MANIFEST.sha256)
+```
+
+Di Linux dapat memakai `sha256sum -c MANIFEST.sha256`. Jika SHA tidak cocok, checksum gagal,
+atau ZIP kedaluwarsa, gunakan checkout dan artefak yang cocok atau build dari checkout.
+
+```sh
+uv run --locked python -m mandor.dashboard \
+  --database "$DEMO_ROOT/desk/operator-sample.sqlite" \
+  --project preview-local --role auditor --assets "$ASSETS"
+```
+
+Buka URL privat dari terminal di browser komputer yang sama. **Overview** menampilkan
+snapshot SQLite sungguhan dengan **data buatan**, termasuk attempt `Unknown`, review,
+recovery, audit, dan revisi config. Coba filter dan navigasi detail. Ganti project menjadi
+nama yang tidak ada untuk memeriksa *Access is restricted* tanpa isi. Tidak ada plugin
+atau Specify yang terpasang pada snapshot ini, tidak ada akses provider, dan ini bukan
+bukti staging atau izin rilis. Preview berbasis fixture lama tetap [terpisah](../owner-preview.md).
+
+Tekan Ctrl+C untuk berhenti. Hapus hanya sample yang baru dibuat jika sudah tidak diperlukan:
+
+```sh
+rm "$DEMO_ROOT/desk/operator-sample.sqlite"
+rmdir "$DEMO_ROOT/desk" "$DEMO_ROOT"
+```
 
 ## Siapkan backup, bukan database live
 
@@ -52,7 +110,7 @@ Tiap daftar terikat hak akses mendukung filter status, 12 record per halaman, de
 uv sync --locked --group browser
 uv run --frozen --no-sync python -m playwright install chromium
 uv run --frozen --no-sync python tools/check_local_operator_desk.py --output ../mandor-desk-evidence
-uv run --frozen --no-sync pytest tests/test_local_dashboard_app.py
+uv run --frozen --no-sync pytest tests/test_local_dashboard_app.py tests/test_dashboard_sample.py
 ```
 
-Bangun aset terlebih dulu seperti di atas. [Local operator desk E2E](../../.github/workflows/local-operator-desk.yml) menjalankan launcher yang sama, memakai SQLite disposable dua project, browser Chromium dan peran nyata dari matriks lokal. Empat screenshot kurasi (320, 390, 820, 1366 CSS px) dibundel bersama SHA checkout, nomor run bila di CI, versi browser dan digest setiap PNG. Data uji **sintetis**, tetapi jalur SQLite → HTTP → browser benar-benar dieksekusi. Artefak ini bukan bukti staging/provider/go-live. Mode preview lama tetap tersedia terpisah, dan tidak disajikan oleh server ini.
+Bangun aset terlebih dulu seperti di atas. [Local operator desk E2E](../../.github/workflows/local-operator-desk.yml) menjalankan launcher yang sama, membuat database disposable dua project dengan perintah sample yang sama, lalu memakai Chromium untuk memeriksa cakupan peran, penolakan project yang tidak ada, dan nama/mode/isi sumber tetap utuh. Empat screenshot kurasi (320, 390, 820, 1366 CSS px) dibundel bersama SHA checkout, nomor run bila di CI, versi browser dan digest setiap PNG. Data uji **sintetis**, tetapi jalur SQLite → HTTP → browser benar-benar dieksekusi. Artefak ini bukan bukti staging/provider/go-live. Mode preview lama tetap tersedia terpisah, dan tidak disajikan oleh server ini.
