@@ -1,0 +1,51 @@
+name: Specify workflow compatibility and owner fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/mandor/specify/**'
+      - 'src/mandor/cli.py'
+      - 'src/mandor/plugins/**'
+      - 'tests/fixtures/specify/**'
+      - 'tests/test_specify*.py'
+      - 'tools/check_specify*.py'
+      - '.github/workflows/specify-workflow-fixture.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/mandor/specify/**'
+      - 'src/mandor/cli.py'
+      - 'src/mandor/plugins/**'
+      - 'tests/fixtures/specify/**'
+      - 'tools/check_specify*.py'
+      - '.github/workflows/specify-workflow-fixture.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  owner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - run: uv sync --locked --python 3.11
+      - run: uv build --no-sources --wheel --out-dir "$RUNNER_TEMP/mandor-wheel"
+      - name: Checkout and offline-installed wheel, no upstream execution
+        run: python tools/check_specify_e2e.py "$RUNNER_TEMP"/mandor-wheel/mandor-*.whl
+      - name: Pinned upstream parser only on its exact immutable MIT fixture
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv run --no-project --isolated \
+            --with "specify-cli @ git+https://github.com/github/spec-kit.git@76b80b5f439b7413978c2b28c752a09f92918b3e" \
+            --with "$RUNNER_TEMP"/mandor-wheel/mandor-*.whl \
+            python -I "$GITHUB_WORKSPACE/tools/check_specify_upstream.py"

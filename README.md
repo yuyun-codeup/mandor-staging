@@ -52,6 +52,9 @@ Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
 Lihat [panduan plugin](docs/plugins.md) untuk menemukan, memasang, memakai, dan me-rollback
 adaptor bawaan menggunakan `uv run --locked mandor plugins` atau wheel lokal via `uvx`.
 
+[Workflow Specify/Spec Kit](docs/specify-workflows.md): impor definisi lokal, lihat setiap
+langkah, dan uji pause/resume tanpa menjalankan agen atau memerlukan provider.
+
 ## Development
 
 Dari root checkout, gunakan Python 3.11 dan versi uv yang dipin di `pyproject.toml`:
