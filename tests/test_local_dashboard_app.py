@@ -14,8 +14,20 @@ import pytest
 from mandor.dashboard.attachments import Attachments
 from mandor.dashboard.model import Dashboard, Denied, InvalidQuery, Missing, Unavailable
 from mandor.dashboard.server import DashboardServer, main
-from mandor.project_access import Role
+from mandor.plugins import PluginPrincipal, PluginRegistry, catalog_manifest
+from mandor.project_access import ProjectAccessController, Role
 from mandor.storage.sqlite import SQLiteStore
+
+
+def seal(database):
+    # Only a disposable backup owned by this test is converted, never a live source.
+    with closing(sqlite3.connect(database)) as conn:
+        assert conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0] == "delete"
+    database.chmod(0o400)
+
+
+def directory_bytes(directory):
+    return {entry.name: entry.read_bytes() for entry in directory.iterdir() if entry.is_file()}
 
 
 @pytest.fixture
@@ -49,11 +61,12 @@ def local(tmp_path):
                 ),
             )
         # A closed DB is observed. No test invokes migrations through the dashboard.
+    seal(db)
     return Dashboard(db, "one", Role.OPERATOR, bytes(range(32)))
 
 
 def test_projection_and_pagination(local):
-    before = local.database.read_bytes()
+    before = directory_bytes(local.database.parent)
     overview = local.overview()
     assert overview["mode"] == "local_read_only"
     assert overview["health_observation"] == {
@@ -93,7 +106,7 @@ def test_projection_and_pagination(local):
         if name != "audit":
             assert local.records(name)["view"] == name
     assert "hidden_" not in json.dumps(run) and "private_" not in json.dumps(details)
-    assert local.database.read_bytes() == before
+    assert directory_bytes(local.database.parent) == before
 
 
 def test_scope_roles_missing_and_private_handles(local):
@@ -124,23 +137,100 @@ def test_scope_roles_missing_and_private_handles(local):
             local.records("tasks", **options)
 
 
-def test_db_lifecycle_is_observed_not_seeded(local, tmp_path):
-    with SQLiteStore.open(local.database) as store:
-        store.create_task("late", "one", "not exported", state="failed")
-        assert len(local.records("tasks", status="failed")["items"]) == 1
+def test_frozen_source_is_fenced_and_not_seeded(local, tmp_path):
     missing = tmp_path / "missing"
     with pytest.raises(Unavailable):
         replace(local, database=missing).overview()
     assert not missing.exists()
     invalid = tmp_path / "broken.db"
     invalid.write_bytes(b"not a database")
-    with pytest.raises(sqlite3.DatabaseError):
+    invalid.chmod(0o400)
+    with pytest.raises(Unavailable):
         replace(local, database=invalid).overview()
     assert invalid.read_bytes() == b"not a database"
-    with closing(sqlite3.connect(local.database)) as c, c:
-        c.execute("DELETE FROM schema_migrations WHERE version=4")
+    # Even a byte-identical replacement is a different inode/generation.
+    replacement = tmp_path / "replacement.db"
+    replacement.write_bytes(local.database.read_bytes())
+    replacement.chmod(0o400)
+    replacement.replace(local.database)
     with pytest.raises(Unavailable):
         local.overview()
+    assert replace(local).overview()["storage"] == "readable"
+
+
+def test_reject_writable_or_wal_sources_without_creating_sidecars(local, tmp_path):
+    unsafedb = tmp_path / "writer.db"
+    with SQLiteStore.open(unsafedb) as writer:
+        writer.create_project("live", "test source")
+        before = directory_bytes(tmp_path)
+        with pytest.raises(Unavailable):
+            replace(local, database=unsafedb)
+        assert directory_bytes(tmp_path) == before
+    # Do not mistake a WAL header with absent sidecars for a complete rollback backup.
+    unsafedb.chmod(0o400)
+    assert unsafedb.read_bytes()[18:20] == bytes((2, 2))
+    before = directory_bytes(tmp_path)
+    with pytest.raises(Unavailable):
+        replace(local, database=unsafedb)
+    assert directory_bytes(tmp_path) == before
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = local.database.parent / (local.database.name + suffix)
+        sidecar.write_bytes(b"not authoritative")
+        before = directory_bytes(tmp_path)
+        with pytest.raises(Unavailable):
+            local.overview()
+        assert directory_bytes(tmp_path) == before
+        sidecar.unlink()
+    assert local.overview()["storage"] == "readable"
+    local.database.chmod(0o600)
+    with pytest.raises(Unavailable):
+        local.overview()
+    seal(local.database)
+    with pytest.raises(Unavailable):
+        local.overview()  # old generation cannot silently rebind
+
+
+def test_snapshot_schema_mismatch(local, tmp_path):
+    other = tmp_path / "other.db"
+    other.write_bytes(local.database.read_bytes())
+    with closing(sqlite3.connect(other)) as conn, conn:
+        conn.execute("DELETE FROM schema_migrations WHERE version=4")
+    seal(other)
+    with pytest.raises(Unavailable):
+        replace(local, database=other).overview()
+
+
+def test_registry_attachment_uses_real_scoped_read_api(local, tmp_path):
+    plugin = tmp_path / "registry.db"
+    access = ProjectAccessController()
+    access.register_project("one")
+    admin = PluginPrincipal("one", "test-admin", Role.PROJECT_ADMIN)
+    with PluginRegistry(plugin, access=access) as reg:
+        reg.install(
+            admin,
+            "one",
+            catalog_manifest("fake-tracker"),
+            {"fixture_ref": "fixture://tracker/ready"},
+        )
+        reg.change(admin, "one", "fake-tracker", "enable", expected_revision=1)
+    seal(plugin)
+    before = directory_bytes(tmp_path)
+    attached = replace(local, attachments=Attachments(plugin))
+    assert attached.overview()["plugins"] == {
+        "state": "connected",
+        "items": [{"name": "fake-tracker", "enabled": True, "revision": 2}],
+    }
+    assert replace(attached, project="two").overview()["plugins"] == {
+        "state": "connected",
+        "items": [],
+    }
+    assert directory_bytes(tmp_path) == before
+    for suffix in ("-wal", "-journal", "-shm"):
+        sidecar = tmp_path / (plugin.name + suffix)
+        sidecar.touch()
+        assert attached.overview()["plugins"] == {"state": "unavailable", "items": []}
+        sidecar.unlink()
+    assert directory_bytes(tmp_path) == before
 
 
 def test_no_silent_optional_empty(local, tmp_path):

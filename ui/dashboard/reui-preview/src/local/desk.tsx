@@ -136,7 +136,7 @@ function Notice({
     ],
     stale: [
       "Refresh required",
-      "This observation is more than a minute old. Previous records are hidden until refreshed.",
+      "This reading is more than a minute old. Refresh rereads the same sealed backup; a newer snapshot needs a new session.",
     ],
   }[status];
   return (
@@ -311,8 +311,7 @@ function App() {
                 <div className="eyebrow">SOURCE / 01</div>
                 <h2>Local SQLite</h2>
                 <p>
-                  Reading records saved in the selected project. No example
-                  dataset is substituted.
+                  Reading the sealed backup selected at launch. Refresh rereads this snapshot, not a live system.
                 </p>
                 <div className="heroFacts">
                   <span>
@@ -617,11 +616,11 @@ function App() {
           ) : null}
           <footer>
             <span>
-              <span className="dot" /> Local data only
+              <span className="dot" /> Sealed snapshot
             </span>
             <span>
               {dataTime && !problem
-                ? "Observed " + when(dataTime)
+                ? "Read " + when(dataTime)
                 : "No current observation"}
             </span>
           </footer>

@@ -7,7 +7,7 @@ untuk melihat cakupan pekerjaan.
 
 ## Dashboard operator lokal
 
-[Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari database SQLite Mandor yang sudah ada: mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider.
+[Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari backup SQLite Mandor yang sudah tersegel (bukan database live): mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider.
 
 ## Buka preview ReUI (data sintetis)
 
@@ -50,6 +50,11 @@ dan [#53](https://github.com/yuyun-codeup/mandor-staging/issues/53), atau
 uji provider nyata [#13](https://github.com/yuyun-codeup/mandor-staging/issues/13).
 Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
 [panduan readiness](docs/production-readiness.md) untuk syarat dan sign-off terpisah.
+
+## Plugin lokal
+
+Lihat [panduan plugin](docs/plugins.md) untuk menemukan, memasang, memakai, dan me-rollback
+adaptor bawaan menggunakan `uv run --locked mandor plugins` atau wheel lokal via `uvx`.
 
 ## Development
 

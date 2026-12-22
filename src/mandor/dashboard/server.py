@@ -168,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
         description="Inspect one trusted local Mandor project (read-only)."
     )
     parser.add_argument(
-        "--database", type=Path, required=True, help="existing trusted local SQLite database"
+        "--database",
+        type=Path,
+        required=True,
+        help="existing operator-sealed SQLite backup (rollback format; no sidecars or write bits)",
     )
     parser.add_argument("--project", required=True, help="project bound by the local OS operator")
     parser.add_argument(
@@ -211,9 +214,9 @@ def main(argv: list[str] | None = None) -> int:
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
-    except (OSError, ValueError):
+    except (OSError, ValueError, Unavailable):
         print(
-            "Cannot start: check the existing local database, built assets and loopback port.",
+            "Cannot start: use a closed, read-only rollback-format backup without sidecars; check assets and port.",
             file=sys.stderr,
         )
         return 2

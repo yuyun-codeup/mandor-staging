@@ -1,8 +1,19 @@
 # Dashboard operator Mandor: database lokal
 
-Dashboard ini membaca **satu project dari file SQLite Mandor yang sudah ada**. Pilihan yang dianjurkan: database disposable hasil backup SQLite yang dibuat dan disinkronkan operator di direktori tepercaya. Jangan gunakan database produksi. Tidak ada seed otomatis, login provider, koneksi internet saat runtime, perubahan skema, atau aksi tulis. Kalau ingin contoh tanpa database sendiri, jalankan [preview fixture](../owner-preview.md), bukan launcher ini.
+Dashboard ini membaca **satu project dari backup SQLite Mandor yang nyata, lokal dan tersegel**. Ini mode snapshot, bukan monitor database live dan bukan fixture. Launcher tidak membuat data, mengubah skema, menjalankan provider, atau membuka database produksi. Untuk data contoh tanpa sumber sendiri gunakan [preview fixture](../owner-preview.md).
 
-**Arti read-only:** tidak ada penulisan logis ke row, skema atau config. Koneksi memakai `mode=ro` dan `PRAGMA query_only=ON`, bukan `immutable=1` yang bisa memberi pembacaan usang pada database aktif. SQLite sendiri masih dapat menggunakan atau membuat file pendamping `-wal`/`-shm` pada direktori writable. Jika perubahan filesystem apa pun tidak diizinkan, gunakan backup disposable di direktori lokal terpisah. Jangan menyalin hanya file utama database WAL yang masih terbuka: transaksi yang committed bisa masih ada di WAL. Gunakan [mekanisme backup SQLite](https://sqlite.org/backup.html); lihat [aturan WAL read-only SQLite](https://sqlite.org/wal.html#read_only_databases).
+## Siapkan backup, bukan database live
+
+1. Siapkan **salinan baru dan konsisten** dengan prosedur backup operator, misalnya [SQLite Online Backup API](https://sqlite.org/backup.html), ke direktori privat (mode 0700) milikmu. Jangan menyalin file utama dari database live memakai `cp`: transaksi committed bisa masih berada di [WAL](https://sqlite.org/wal.html#read_only_databases). Jangan menghapus file pendamping untuk memaksa kelulusan.
+2. **Hanya pada hasil backup baru yang sudah ditutup** (bukan sumber aplikasi), gunakan SQLite untuk menormalkan ke rollback-journal lalu menutupnya. Contoh berikut memakai path privat yang sengaja berbeda dari database asal:
+
+   ```sh
+   sqlite3 "$HOME/mandor-snapshots/candidate.sqlite" 'PRAGMA journal_mode=DELETE;'
+   chmod 0400 "$HOME/mandor-snapshots/candidate.sqlite"
+   ```
+
+   Pastikan backup benar-benar ada sebelum memakai perintah ini. Direktori tidak boleh writable oleh group/other. Jangan gunakan symlink/hardlink. Untuk registry plugin/Specify opsional lakukan persiapan identik pada salinan terpisah.
+3. Launcher menolak file writable, header WAL, serta `-wal`, `-shm` atau `-journal` (sekalipun kosong). Hanya file rollback-format yang tersegel dibuka dengan `mode=ro&immutable=1` dan `query_only`. Identitas/generasi file diperiksa sebelum dan sesudah pembacaan. Tidak ada file pendamping atau penulisan logis pada sumber; metadata waktu akses tetap mengikuti filesystem OS. Bila backup berubah/diganti, sesi tidak beralih diam-diam. Tutup server lalu buka sesi baru untuk backup baru. Model ini untuk operator lokal tepercaya, **bukan** sandbox terhadap pemilik filesystem yang bermusuhan.
 
 ## Dari checkout bersih
 
@@ -11,12 +22,12 @@ Gunakan Python 3.11+, versi uv di `pyproject.toml`, dan Node 24/npm. Dari root r
 ```sh
 uv sync --locked --python 3.11
 (cd ui/dashboard/reui-preview && npm ci --ignore-scripts && npm exec --offline -- vite build --config vite.local.config.mjs)
-uv run --locked python -m mandor.dashboard --database /path/to/existing.sqlite --project YOUR_PROJECT
+uv run --locked python -m mandor.dashboard --database "$HOME/mandor-snapshots/candidate.sqlite" --project YOUR_PROJECT
 ```
 
-Ganti path dan project dengan sumber yang **sudah ada**. Salin URL privat yang dicetak di terminal ke browser komputer yang sama. Host selalu `127.0.0.1`; port dipilih otomatis. Fragmen pembuka hanya berlaku untuk sesi tersebut; browser menghapus fragmen dari address bar dan mengirim pembuktian sesi hanya ke origin lokal yang sama. Jangan bagikan URL, menampilkan output launcher di log CI, membuka tunnel, menaruhnya di reverse proxy, atau menganggapnya otorisasi untuk server bersama. Gunakan aset hasil build tepercaya; UI ini untuk workstation satu operator, bukan servis multi-user.
+Ganti path dan project dengan **backup tersegel** dan project yang benar. Salin URL privat yang dicetak di terminal ke browser komputer yang sama. Host selalu `127.0.0.1`; port dipilih otomatis. Fragmen pembuka hanya berlaku untuk sesi tersebut; browser menghapus fragmen dari address bar dan mengirim pembuktian sesi hanya ke origin lokal yang sama. Jangan bagikan URL, menampilkan output launcher di log CI, membuka tunnel, menaruhnya di reverse proxy, atau menganggapnya otorisasi untuk server bersama. Gunakan aset hasil build tepercaya; UI ini untuk workstation satu operator, bukan servis multi-user.
 
-**Cek:** Overview harus menunjukkan *Local SQLite*, peran yang dipilih, waktu observasi, dan jumlah record. Buka **Tasks**, filter status, pilih record atau ikuti **Related records**. Kalau project salah, tampil *Access is restricted*; bila DB bermasalah, tampil *Source unavailable*, bukan data contoh. Refresh mengambil pembacaan baru; observasi yang berumur lebih dari satu menit akan disembunyikan sampai diperbarui. Observasi kesehatan project mencantumkan waktu asli; ini bukan check provider. **Berhenti:** Ctrl+C di terminal; sesi dan semua handle lama gugur. Untuk pergantian project atau peran, hentikan dan jalankan baru. Role bawaan `operator` tidak boleh membaca audit; `--role auditor` hanya untuk OS operator yang memang berwenang membaca DB tersebut. Tidak ada pemilih role/project di browser.
+**Cek:** Overview harus menunjukkan *Local SQLite*, peran yang dipilih, waktu observasi, dan jumlah record. Buka **Tasks**, filter status, pilih record atau ikuti **Related records**. Kalau project salah, tampil *Access is restricted*; bila DB bermasalah, tampil *Source unavailable*, bukan data contoh. Refresh membaca ulang **backup yang sama**, tidak mengambil data terbaru dari sistem asal. Waktu “Read” adalah waktu pembacaan, bukan waktu pengambilan backup. Setelah satu menit, isi disembunyikan sampai dibaca ulang. Observasi kesehatan project mencantumkan waktu asli; ini bukan check provider. **Berhenti:** Ctrl+C di terminal; sesi dan semua handle lama gugur. Untuk pergantian project atau peran, hentikan dan jalankan baru. Role bawaan `operator` tidak boleh membaca audit; `--role auditor` hanya untuk OS operator yang memang berwenang membaca DB tersebut. Tidak ada pemilih role/project di browser.
 
 **Tanpa build npm:** buka [Local operator desk E2E](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/local-operator-desk.yml) untuk revisi yang diuji, pilih artifact `mandor-operator-assets-<run>-<attempt>` dari **run hijau tepercaya**, lalu ekstrak di komputer lokal. Cocokkan `source-revision.txt` dengan SHA Python checkout yang dipakai dan verifikasi `MANIFEST.sha256` (Linux: `sha256sum -c MANIFEST.sha256`; macOS: `shasum -a 256 -c MANIFEST.sha256`). Teruskan `--assets /path/ke/folder-ekstrak`. Artefak ini berisi aset UI dan lisensi saja. Arsip `local-operator-desk-…` adalah screenshot dan manifest QA, bukan aplikasi. Jika artifact kedaluwarsa, bangun ulang dari checkout tepercaya.
 
@@ -33,7 +44,7 @@ Untuk wheel Python yang sudah dipasang, sertakan aset hasil build terpisah denga
 | Workflow/config | Pin workflow yang dirujuk run, jumlah run, revisi config, pointer aktif | Bukan seluruh katalog global. Tidak menampilkan isi config atau mengubahnya |
 | Plugin/Specify (opsional) | Bila penyimpanan terpasang eksplisit, binding terikat project dan hasil simulasi Specify yang cocok dengan run | Tidak ada plugin/autodiscovery dari browser; sumber tak terpasang **bukan** daftar kosong. Tidak ada eksekusi, kredensial, atau izin publish |
 
-Tiap daftar terikat hak akses mendukung filter status, 12 record per halaman, detail stabil selagi sesi yang sama, serta penjelasan untuk hasil kosong/denied/expired. Hubungan task → run/publish, run → step/attempt/review/gate, dan step → attempt/review/gate ditelusuri lewat handle. Pemetaan ke data mentah tidak tersedia melalui HTTP. `--plugin-state` dan `--specify-state` menunjuk ke file registry lokal **yang sudah ada** dan dibuka read-only; Specify juga butuh registry plugin terpasang serta binding yang diizinkan. Data yang tidak tersedia/versi yang tidak cocok atau ditolak tidak diganti hasil simulasi.
+Tiap daftar terikat hak akses mendukung filter status, 12 record per halaman, detail stabil selagi sesi yang sama, serta penjelasan untuk hasil kosong/denied/expired. Hubungan task → run/publish, run → step/attempt/review/gate, dan step → attempt/review/gate ditelusuri lewat handle. Pemetaan ke data mentah tidak tersedia melalui HTTP. `--plugin-state` dan `--specify-state` menunjuk ke salinan registry lokal **yang sudah tersegel** dan dibuka read-only; Specify juga butuh registry plugin terpasang serta binding yang diizinkan. Data yang tidak tersedia/versi yang tidak cocok atau ditolak tidak diganti hasil simulasi.
 
 ## Reproduksi QA
 

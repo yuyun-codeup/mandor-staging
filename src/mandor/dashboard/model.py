@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mandor.dashboard.attachments import Attachments
+from mandor.dashboard.snapshot import SealedSnapshot, Unavailable
 from mandor.domain.states import (
     AttemptState,
     GateState,
@@ -33,10 +34,6 @@ from mandor.storage.sqlite import MIGRATIONS
 
 class Denied(Exception):
     """The bound scope does not have access to this view."""
-
-
-class Unavailable(Exception):
-    """No compatible read source exists for this view."""
 
 
 class InvalidQuery(Exception):
@@ -297,12 +294,14 @@ class Dashboard:
     role: Role
     key: bytes
     attachments: Attachments = field(default_factory=Attachments)
+    source: SealedSnapshot = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.project.strip() or len(self.project) > 256 or len(self.key) < 32:
             raise ValueError("Invalid dashboard binding")
         if not isinstance(self.role, Role):
             raise TypeError("Invalid dashboard role")
+        object.__setattr__(self, "source", SealedSnapshot(self.database))
 
     def _alias(self, view: str, raw: object) -> str | None:
         if not isinstance(raw, str) or not raw or len(raw) > 4096:
@@ -312,15 +311,10 @@ class Dashboard:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        # This is an explicitly selected, trusted local Mandor database, not
-        # an uploaded database or a network URI. Never invoke migrations.
-        if (
-            not self.database.is_absolute()
-            or self.database.is_symlink()
-            or not self.database.is_file()
-        ):
-            raise Unavailable
-        con = sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True, timeout=0.35)
+        self.source.check()
+        con = sqlite3.connect(
+            self.source.path.as_uri() + "?mode=ro&immutable=1", uri=True, timeout=0.35
+        )
         try:
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA query_only=ON")
@@ -363,6 +357,7 @@ class Dashboard:
             ).fetchone():
                 raise Denied
             yield con
+            self.source.check()
         finally:
             con.close()
 

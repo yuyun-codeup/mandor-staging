@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from mandor.dashboard.snapshot import SealedSnapshot, Unavailable
 from mandor.project_access import ProjectAccessController, Role
 
 
@@ -13,21 +14,37 @@ class Attachments:
     plugin_state: Path | None = None
     specify_state: Path | None = None
 
+    plugin: SealedSnapshot | None = field(init=False, repr=False)
+    preview: SealedSnapshot | None = field(init=False, repr=False)
+
+    def __post_init__(self):
+        for name, configured in (("plugin", self.plugin_state), ("preview", self.specify_state)):
+            try:
+                snapshot = SealedSnapshot(configured) if configured is not None else None
+            except Unavailable:
+                snapshot = None
+            object.__setattr__(self, name, snapshot)
+
     def _context(self, project: str, role: Role):
         from mandor.plugins import PluginPrincipal, PluginRegistry
 
+        if self.plugin is None:
+            raise Unavailable
+        self.plugin.check()
         bound = ProjectAccessController()
         bound.register_project(project)
         principal = PluginPrincipal(project_id=project, actor_id="local-dashboard", role=role)
-        return bound, principal, PluginRegistry(self.plugin_state, access=bound, read_only=True)
+        return bound, principal, PluginRegistry(self.plugin.path, access=bound, read_only=True)
 
     def plugins(self, project: str, role: Role) -> dict:
         # Unattached, unreadable and confirmed-empty are different states.
         if self.plugin_state is None:
             return {"state": "not_attached", "items": []}
         try:
+            if self.plugin is None:
+                raise Unavailable
             _, principal, registry = self._context(project, role)
-            with registry as opened:
+            with self.plugin.reading(), registry as opened:
                 bindings = opened.list(principal, project)
                 if len(bindings) > 128:
                     return {"state": "unavailable", "items": []}
@@ -65,11 +82,15 @@ class Attachments:
         try:
             from mandor.specify.runtime import SpecifyWorkflows
 
+            if self.plugin is None or self.preview is None:
+                raise Unavailable
             access, principal, registry = self._context(project, role)
             with (
+                self.plugin.reading(),
+                self.preview.reading(),
                 registry as plugins,
                 SpecifyWorkflows(
-                    self.specify_state, registry=plugins, access=access, read_only=True
+                    self.preview.path, registry=plugins, access=access, read_only=True
                 ) as workflows,
             ):
                 value = workflows.status(principal, project, run_id)

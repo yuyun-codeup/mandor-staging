@@ -6,9 +6,10 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -16,6 +17,9 @@ from urllib.parse import urlsplit
 from dashboard_operator_fixture import PROJECT, RESTRICTED_MARKER, seed
 from playwright.sync_api import expect, sync_playwright
 
+from mandor.config_sqlite import SQLiteConfigRegistry
+from mandor.plugins import PluginPrincipal, PluginRegistry, catalog_manifest
+from mandor.project_access import ProjectAccessController, Role
 from mandor.storage.sqlite import SQLiteStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +41,7 @@ VIEWS = (
 
 
 @contextmanager
-def launcher(database, role):
+def launcher(database, role, plugin=None):
     with subprocess.Popen(
         [
             sys.executable,
@@ -51,6 +55,7 @@ def launcher(database, role):
             role,
             "--assets",
             str(ROOT / "ui/dashboard/reui-preview/dist-local"),
+            *(["--plugin-state", str(plugin)] if plugin else []),
         ],
         stdout=subprocess.PIPE,
         text=True,
@@ -66,8 +71,8 @@ def launcher(database, role):
             process.wait(timeout=5)
 
 
-def run_case(browser, db, width, height, role, name, output, shots, checks):
-    with launcher(db, role) as (url, origin):
+def run_case(browser, db, width, height, role, name, output, shots, checks, plugin):
+    with launcher(db, role, plugin if width == 820 else None) as (url, origin):
         ctx = browser.new_context(
             viewport={"width": width, "height": height},
             reduced_motion="reduce",
@@ -126,6 +131,7 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
                 "secret_audit",
                 "task_release",
                 "private-record-",
+                "private-config-",
                 "never render this private title",
             ):
                 assert marker not in page.locator("body").inner_text()
@@ -152,7 +158,16 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
                 expect(page.get_by_role("heading", name="Project records")).to_be_visible()
                 rows = page.get_by_role("list", name=label + " records")
                 if label == "Configuration":
-                    expect(page.get_by_text("No records to show")).to_be_visible()
+                    for state in ("active", "draft"):
+                        page.get_by_label("Filter by status").select_option(state)
+                        expect(rows.get_by_role("button")).to_have_count(1)
+                        rows.get_by_role("button").click()
+                        expect(page.get_by_text("Revision", exact=True)).to_be_visible()
+                        expect(
+                            page.get_by_role("button", name="Activate configuration")
+                        ).to_be_disabled()
+                        page.get_by_role("button", name="Back to records", exact=False).click()
+                    checks.append("real active and draft config revisions")
                 else:
                     rows.get_by_role("button").first.click()
                     expect(page.get_by_text("RECORD DETAIL", exact=True)).to_be_visible()
@@ -165,19 +180,19 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
             expect(page.get_by_text("No matching records")).to_be_visible()
             go("Access & capabilities")
             expect(page.get_by_text("Not connected.", exact=False)).to_be_visible()
-            # Deliberately remove the CLOSED disposable source while it has no
-            # reader. A retry must fail closed, not substitute fixture/cache data.
-            parked = db.with_suffix(".parked")
-            db.rename(parked)
+            # An unexpected sidecar invalidates this frozen test input, so the
+            # viewer must show no rows or cached values until the original is safe.
+            sidecar = Path(str(db) + "-journal")
+            sidecar.touch()
             try:
                 page.get_by_role("button", name="Refresh", exact=False).click()
                 expect(page.get_by_text("Source unavailable", exact=True)).to_be_visible()
                 expect(page.get_by_text("Read, never operate", exact=True)).to_have_count(0)
             finally:
-                parked.rename(db)
+                sidecar.unlink()
             page.get_by_role("button", name="Retry read").click()
             expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
-            checks.append("missing source/hold/restore")
+            checks.append("unavailable snapshot/hold/restore")
             # Freeze clock in this tab only, not SQLite timestamps or backend observations.
             page.clock.install()
             page.clock.fast_forward(70_000)
@@ -201,7 +216,12 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
             expect(page.get_by_text("Specify workflow", exact=True)).to_be_visible()
             page.get_by_role("button", name="View Steps", exact=True).click()
             expect(page.get_by_text("Filtered to related records", exact=False)).to_be_visible()
-            checks += ["run detail navigation", "relationship filter"]
+            go("Access & capabilities")
+            expect(
+                page.get_by_text("Fake tracker · Enabled · revision 2", exact=True)
+            ).to_be_visible()
+            assert "fixture://tracker" not in page.locator("body").inner_text()
+            checks += ["run detail navigation", "relationship filter", "actual attached registry"]
         elif width == 390:
             go("Audit trail")
             expect(page.get_by_text("Access is restricted")).to_be_visible()
@@ -241,11 +261,36 @@ def main():
         db = Path(raw) / "source.sqlite"
         with SQLiteStore.open(db) as store:
             seed(store, incident=True)
+            registry = SQLiteConfigRegistry(store, bound_project_id=PROJECT)
+            for version in (1, 2):
+                registry.create_revision(
+                    project_id=PROJECT,
+                    revision_id=f"private-config-{version}",
+                    version=version,
+                    payload={"flag": version},
+                )
+            registry.activate(PROJECT, "private-config-1")
             for i in range(16):
                 store.create_task(
                     f"private-record-{i:03d}", PROJECT, "never render this private title"
                 )
-        before = db.read_bytes()
+        plugin = Path(raw) / "plugins.sqlite"
+        policy = ProjectAccessController()
+        policy.register_project(PROJECT)
+        admin = PluginPrincipal(PROJECT, "fixture-admin", Role.PROJECT_ADMIN)
+        with PluginRegistry(plugin, access=policy) as registry:
+            registry.install(
+                admin,
+                PROJECT,
+                catalog_manifest("fake-tracker"),
+                {"fixture_ref": "fixture://tracker/ready"},
+            )
+            registry.change(admin, PROJECT, "fake-tracker", "enable", expected_revision=1)
+        for backup in (db, plugin):
+            with closing(sqlite3.connect(backup)) as conn:
+                assert conn.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
+            backup.chmod(0o400)
+        before = {p.name: p.read_bytes() for p in Path(raw).iterdir()}
         browser = pw.chromium.launch(executable_path=args.chromium)
         for width, height, role, name in (
             (1366, 900, "auditor", "overview-desktop"),
@@ -253,8 +298,8 @@ def main():
             (390, 844, "worker", "restricted-mobile"),
             (320, 800, "worker", "keyboard-small"),
         ):
-            run_case(browser, db, width, height, role, name, args.output, shots, checks)
-        assert db.read_bytes() == before
+            run_case(browser, db, width, height, role, name, args.output, shots, checks, plugin)
+        assert before == {p.name: p.read_bytes() for p in Path(raw).iterdir()}
         version = browser.version
         browser.close()
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
