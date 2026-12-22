@@ -33,6 +33,9 @@ preview yang bisa dijalankan. Laporan mencatat SHA, run ID, grup yang
 lulus/gagal/dilewati, dan gate yang masih pending. Bila artefak sudah kedaluwarsa,
 jalankan ulang perintah lokal; matriks tetap tersedia di repositori.
 
+[Uji distribusi dengan uv](docs/qa/uv-distribution-e2e.md) memeriksa CLI dari checkout terkunci
+dan wheel lokal lewat `uvx`. Smoke instalasi ini terpisah dari paket 13 grup.
+
 ## Staging, provider nyata, dan rilis: HOLD
 
 [#27](https://github.com/yuyun-codeup/mandor-staging/issues/27) dan
