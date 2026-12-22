@@ -40,6 +40,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
+    from mandor.plugins import cli as plugins
+
+    plugins.add_parser(commands)
     args = parser.parse_args(argv)
 
     if args.version:
@@ -54,5 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "smoke":
         return _run_smoke()
+    if args.command == "plugins":
+        return plugins.run(args)
     parser.print_help()
     return 0
