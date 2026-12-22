@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/local", "src/vendor/reui", "src/class-names.ts"]
+}
