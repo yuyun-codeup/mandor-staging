@@ -59,6 +59,25 @@ bukan polling live. Pengujian Chromium viewport bukan klaim pengujian
 perangkat fisik atau sertifikasi assistive technology. Tidak ada sign-off
 produksi yang diasumsikan.
 
+## Bukti keyboard 320 CSS px (#145)
+
+Workflow visual yang sama mempertahankan matriks **96 screenshot** desktop,
+tablet dan mobile. Ia menambahkan alur terpisah pada **320×800 CSS px**:
+Tab, Shift+Tab, Enter dan navigasi native picker/filter tanpa memindahkan
+fokus lewat script. Tes memeriksa fokus terlihat, reflow horizontal, lease
+stale, publish brake dan audit Worker yang tidak lagi menampilkan data,
+kontrol atau korelasi audit setelah pindah dari role yang punya akses. Aksi
+recovery/publish tetap nonaktif. Ini pengujian tampilan fixture, bukan
+mekanisme otorisasi browser live.
+
+Pada [workflow ReUI](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/dashboard-reui-qa.yml),
+buka artifact dari run hijau yang relevan lalu lihat
+`operator/keyboard-320/index.md` atau `index.json`. Indeks memuat SHA
+checkout, Chromium, viewport, dan empat PNG: overview ready, recovery-detail,
+review brake, dan audit denied. Gunakan [panduan preview pemilik](../../../docs/owner-preview.md)
+untuk menjalankan fixture di loopback; tidak ada preview publik live. Artefak
+ini bukan uji perangkat fisik, sertifikasi aksesibilitas, atau bukti staging.
+
 ## Preview fixture #72 sebelumnya
 
 `/fixture-preview.html` tetap tersedia sebagai preview terisolasi dan bukti
