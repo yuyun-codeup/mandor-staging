@@ -15,6 +15,9 @@ perubahan lokal dan `.venv` lama tidak ikut diuji. Download Python dinonaktifkan
 dependensi/build mungkin mengakses indeks paket; hanya fase ini menerima `HTTPS_PROXY` tanpa autentikasi
 dan CA `SSL_CERT_FILE` bila diperlukan. Sesudah itu perintah aplikasi dijalankan dengan
 resolver offline, tanpa variabel kredensial pemanggil, dan hanya menggunakan SQLite sementara.
+Konfigurasi Git pengguna/sistem diabaikan. Untuk `uv run`, konfigurasi uv sistem digantikan
+oleh [konfigurasi XDG kosong](https://docs.astral.sh/uv/concepts/configuration-files/) supaya
+pengaturan proyek tetap berlaku. `uvx` tidak membaca konfigurasi host sama sekali.
 
 | Jalur | Yang harus terjadi |
 | --- | --- |

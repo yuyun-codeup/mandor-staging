@@ -18,6 +18,9 @@ def test_private_environment_does_not_inherit_credentials_or_source(harness, tmp
     env = harness.isolated_env(tmp_path)
     assert not set(env) & {"GITHUB_TOKEN", "PYTHONPATH", "VIRTUAL_ENV", "UV_INDEX", "MANDOR_STAGING"}
     assert env["PATH"] == os.defpath
+    assert env["GIT_CONFIG_NOSYSTEM"] == "1" and env["GIT_CONFIG_GLOBAL"] == os.devnull
+    assert Path(env["XDG_CONFIG_HOME"]).is_relative_to(tmp_path)
+    assert (Path(env["XDG_CONFIG_DIRS"]) / "uv" / "uv.toml").read_bytes() == b""
     assert Path(env["UV_CACHE_DIR"]).parent == Path(env["UV_TOOL_DIR"]).parent == tmp_path
 
 

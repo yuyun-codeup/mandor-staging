@@ -25,7 +25,8 @@ def invoke(
     args: list[str], cwd: Path, env: dict[str, str], expected: int = 0
 ) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        args, cwd=cwd, env=env, capture_output=True, text=True, timeout=180, check=False
+        args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=180, check=False
     )
     if result.returncode != expected:
         private_transport = "HTTPS_PROXY" in env or "SSL_CERT_FILE" in env
@@ -39,11 +40,18 @@ def invoke(
 def isolated_env(sandbox: Path) -> dict[str, str]:
     for name in ("home", "tmp"):
         (sandbox / name).mkdir(parents=True)
+    # The first system uv.toml wins. Shadow /etc/uv/uv.toml while still reading
+    # the candidate project configuration (unlike --no-config for uv run).
+    system_config = sandbox / "system-config"
+    (system_config / "uv").mkdir(parents=True)
+    (system_config / "uv" / "uv.toml").write_text("", encoding="ascii")
     # Allowlist, rather than copying tokens, an active venv, PYTHONPATH, user
     # config or custom package indexes from the invoking process.
     return {
         "HOME": str(sandbox / "home"), "PATH": os.defpath,
         "LANG": "C.UTF-8", "TMPDIR": str(sandbox / "tmp"),
+        "XDG_CONFIG_HOME": str(sandbox / "home" / ".config"), "XDG_CONFIG_DIRS": str(system_config),
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
         "PYTHONNOUSERSITE": "1", "PYTHONSAFEPATH": "1",
         "UV_CACHE_DIR": str(sandbox / "cache"), "UV_TOOL_DIR": str(sandbox / "tools"),
         "UV_TOOL_BIN_DIR": str(sandbox / "bin"),
@@ -171,18 +179,20 @@ def run(repo: Path, work: Path) -> dict:
             "expected exactly one wheel for the tested version")
     wheel = wheels[0].absolute()
     consumer = work / "consumer"
-    env = {**isolated_env(consumer), "UV_OFFLINE": "1"}
+    env = {**isolated_env(consumer), "UV_NO_CONFIG": "1", "UV_OFFLINE": "1"}
     cwd = consumer / "empty"
     cwd.mkdir()
     tool = [uvx, "--offline", "--from", str(wheel)]
     wheel_checks = check_cli([*tool, "mandor"], cwd, env, version)
     inspect_wheel(tool, cwd, env)
+    require(not any(cwd.iterdir()), "wheel invocation left files in the consumer directory")
     return {
         "schema_version": 1, "scope": "distribution-fixture-only", "source_sha": sha,
         "python": platform.python_version(), "uv": uv_version, "package_version": version,
         "wheel": wheel.name, "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
         "locked_checkout": project_checks, "isolated_wheel": wheel_checks,
-        "wheel_import_verified": True, "release_decision": "HOLD", "publish_authorized": False,
+        "wheel_import_verified": True, "consumer_cwd_empty": True,
+        "release_decision": "HOLD", "publish_authorized": False,
     }
 
 
