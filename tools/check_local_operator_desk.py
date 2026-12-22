@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import stat
 import subprocess
 import sys
 from contextlib import closing, contextmanager
@@ -14,13 +15,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from dashboard_operator_fixture import PROJECT, RESTRICTED_MARKER, seed
 from playwright.sync_api import expect, sync_playwright
 
-from mandor.config_sqlite import SQLiteConfigRegistry
+from mandor.dashboard._sample_data import PROJECT, RESTRICTED_MARKER
+from mandor.dashboard.sample import SAMPLE_FILENAME
 from mandor.plugins import PluginPrincipal, PluginRegistry, catalog_manifest
 from mandor.project_access import ProjectAccessController, Role
-from mandor.storage.sqlite import SQLiteStore
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWS = (
@@ -41,7 +41,7 @@ VIEWS = (
 
 
 @contextmanager
-def launcher(database, role, plugin=None):
+def launcher(database, role, plugin=None, *, project=PROJECT):
     with subprocess.Popen(
         [
             sys.executable,
@@ -50,7 +50,7 @@ def launcher(database, role, plugin=None):
             "--database",
             str(database),
             "--project",
-            PROJECT,
+            project,
             "--role",
             role,
             "--assets",
@@ -104,6 +104,9 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
         page = ctx.new_page()
         page.on("pageerror", lambda _: errors.append("Browser script error"))
         if width == 1366:
+            # Install before navigation so React and its interval use the
+            # same simulated browser clock. SQLite stays on real time.
+            page.clock.install()
             with page.expect_request(lambda req: req.url == origin + "/api/v1/overview"):
                 page.goto(url, wait_until="domcontentloaded")
             expect(page.get_by_text("Reading local records", exact=True)).to_be_visible()
@@ -193,12 +196,21 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
             page.get_by_role("button", name="Retry read").click()
             expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
             checks.append("unavailable snapshot/hold/restore")
-            # Freeze clock in this tab only, not SQLite timestamps or backend observations.
-            page.clock.install()
-            page.clock.fast_forward(70_000)
-            expect(page.get_by_text("Refresh required", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Retry read").click()
-            expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
+            current = page.get_by_text("Read, never operate", exact=True)
+            stale = page.get_by_text("Refresh required", exact=True)
+            page.clock.fast_forward(45_000)
+            expect(current).to_be_visible()
+            expect(stale).to_have_count(0)
+            page.clock.fast_forward(25_000)
+            expect(stale).to_be_visible()
+            expect(current).to_have_count(0)
+            with page.expect_response(
+                lambda res: res.url == origin + "/api/v1/overview", timeout=15_000
+            ) as retried:
+                page.get_by_role("button", name="Retry read").click()
+            assert retried.value.status == 200
+            expect(current).to_be_visible()
+            expect(stale).to_have_count(0)
             checks += [
                 "13 scoped list views",
                 "persisted detail",
@@ -206,6 +218,7 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
                 "filter/empty",
                 "capabilities",
                 "stale/refresh",
+                "fresh before expiry, stale rows hidden, fresh GET on retry",
             ]
         elif width == 820:
             go("Attempts")
@@ -247,6 +260,77 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
         ctx.close()
 
 
+def create_sample_via_cli(directory):
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "mandor.dashboard.sample", "--output-dir", str(directory)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not run the disposable sample command") from None
+    if (
+        result.returncode != 0
+        or result.stderr
+        or "synthetic, sealed, local only" not in result.stdout
+        or str(directory) in result.stdout
+    ):
+        raise RuntimeError("The sample command did not produce a safe success receipt")
+    database = directory / SAMPLE_FILENAME
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert stat.S_IMODE(database.stat().st_mode) == 0o400
+    assert [file.name for file in directory.iterdir()] == [SAMPLE_FILENAME]
+    return database
+
+
+def source_tree(directory):
+    return {
+        str(entry.relative_to(directory)): (
+            stat.S_IMODE(entry.stat().st_mode),
+            entry.read_bytes() if entry.is_file() else None,
+        )
+        for entry in directory.rglob("*")
+    }
+
+
+def run_foreign_case(browser, database):
+    absent = "project-not-in-this-synthetic-snapshot"
+    with launcher(database, "auditor", project=absent) as (url, origin):
+        context = browser.new_context(service_workers="block")
+        unexpected = []
+
+        def guard(route):
+            request = route.request
+            parts = urlsplit(request.url)
+            if (
+                parts.scheme != "http"
+                or "http://" + parts.netloc != origin
+                or request.method != "GET"
+            ):
+                unexpected.append(True)
+                route.abort()
+            else:
+                route.continue_()
+
+        context.route("**/*", guard)
+        page = context.new_page()
+        with page.expect_response(
+            lambda res: res.url == origin + "/api/v1/overview", timeout=15_000
+        ) as response:
+            page.goto(url, timeout=15_000)
+        assert response.value.status == 403
+        expect(page.get_by_text("Access is restricted")).to_be_visible()
+        expect(page.get_by_text("Read, never operate", exact=True)).to_have_count(0)
+        expect(page.get_by_role("list", name="Tasks records")).to_have_count(0)
+        safe_text = page.locator("body").inner_text()
+        for marker in (absent, PROJECT, "preview-other", RESTRICTED_MARKER, str(database)):
+            assert marker not in safe_text
+        assert not unexpected
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
@@ -258,22 +342,7 @@ def main():
     shots = []
     checks = []
     with TemporaryDirectory(prefix="mandor-desk-check-") as raw, sync_playwright() as pw:
-        db = Path(raw) / "source.sqlite"
-        with SQLiteStore.open(db) as store:
-            seed(store, incident=True)
-            registry = SQLiteConfigRegistry(store, bound_project_id=PROJECT)
-            for version in (1, 2):
-                registry.create_revision(
-                    project_id=PROJECT,
-                    revision_id=f"private-config-{version}",
-                    version=version,
-                    payload={"flag": version},
-                )
-            registry.activate(PROJECT, "private-config-1")
-            for i in range(16):
-                store.create_task(
-                    f"private-record-{i:03d}", PROJECT, "never render this private title"
-                )
+        db = create_sample_via_cli(Path(raw) / "sample")
         plugin = Path(raw) / "plugins.sqlite"
         policy = ProjectAccessController()
         policy.register_project(PROJECT)
@@ -286,11 +355,10 @@ def main():
                 {"fixture_ref": "fixture://tracker/ready"},
             )
             registry.change(admin, PROJECT, "fake-tracker", "enable", expected_revision=1)
-        for backup in (db, plugin):
-            with closing(sqlite3.connect(backup)) as conn:
-                assert conn.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
-            backup.chmod(0o400)
-        before = {p.name: p.read_bytes() for p in Path(raw).iterdir()}
+        with closing(sqlite3.connect(plugin)) as conn:
+            assert conn.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
+        plugin.chmod(0o400)
+        before = source_tree(Path(raw))
         browser = pw.chromium.launch(executable_path=args.chromium)
         for width, height, role, name in (
             (1366, 900, "auditor", "overview-desktop"),
@@ -299,13 +367,20 @@ def main():
             (320, 800, "worker", "keyboard-small"),
         ):
             run_case(browser, db, width, height, role, name, args.output, shots, checks, plugin)
-        assert before == {p.name: p.read_bytes() for p in Path(raw).iterdir()}
+        run_foreign_case(browser, db)
+        assert before == source_tree(Path(raw))
+        checks += [
+            "explicit CLI-created sealed synthetic sample",
+            "absent project denied with no data",
+            "sample database and file tree unchanged after browser checks",
+        ]
         version = browser.version
         browser.close()
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     manifest = {
         "evidence": "synthetic SQLite observed through the local read-only launcher",
         "release_authorized": False,
+        "sample_scope": "synthetic-local-only",
         "source_sha": sha,
         "run": os.getenv("GITHUB_RUN_ID"),
         "browser": version,

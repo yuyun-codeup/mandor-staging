@@ -7,7 +7,7 @@ untuk melihat cakupan pekerjaan.
 
 ## Dashboard operator lokal
 
-[Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari backup SQLite Mandor yang sudah tersegel (bukan database live): mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider.
+[Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari backup SQLite Mandor yang sudah tersegel (bukan database live): mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider. Belum punya database? [Buat snapshot contoh](docs/ui/operator-desk.md#coba-tanpa-database-sendiri) untuk mencoba launcher yang sama.
 
 ## Buka preview ReUI (data sintetis)
 
