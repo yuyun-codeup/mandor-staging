@@ -9,6 +9,7 @@ from threading import Barrier
 
 import pytest
 
+from mandor_lab import config_rehearsal as fixture
 from mandor_lab.application import ApplicationBoundary
 from mandor_lab.config import ConfigRegistry, ConfigValidationError
 from mandor_lab.config_sqlite import SQLiteConfigRegistry
@@ -347,6 +348,77 @@ def test_memory_injection_and_owner_cli():
     assert json.loads(run.stdout) == {
         "schema_version": 1, "evidence": "synthetic-only", "revisions": 2,
         "active_persisted": True, "rollback_persisted": True, "same_target_retry_is_noop": True,
-        "prior_run_pin_preserved": True,
+        "prior_run_pin_preserved": True, "legacy_run_pin_preserved": True,
+        "rollback_audit_records": 1,
+        "release_decision": "HOLD", "publish_authorized": False,
+        "reference_checks": {
+            "initial": {"passed": True, "reason_code": None},
+            "after_switch_reopen": {"passed": False, "reason_code": "secret_reference_unavailable"},
+            "after_rollback_reopen": {"passed": True, "reason_code": None},
+        },
     }
     assert b"fixture-config-project" not in run.stdout
+    assert b"fixture-reference-a" not in run.stdout
+    assert b"fixture-reference-b" not in run.stdout
+    rejected = subprocess.run(
+        [*cmd, "private-note"], capture_output=True, check=False, timeout=10,
+    )
+    assert rejected.returncode == 2 and not rejected.stderr
+    assert json.loads(rejected.stdout) == {
+        "evidence": "synthetic-only", "error": "invalid_arguments",
+        "release_decision": "HOLD", "publish_authorized": False,
+    }
+
+
+@pytest.mark.parametrize(
+    "config,reason",
+    [
+        (None, "missing_secret_reference"),
+        ({}, "missing_secret_reference"),
+        ({"fixture_reference": {"untrusted": True}}, "missing_secret_reference"),
+        ({"fixture_reference": "outside-dummy-shape"}, "missing_secret_reference"),
+        ({"fixture_reference": "fixture-reference-unlisted"}, "secret_reference_unavailable"),
+    ],
+)
+def test_observed_reference_missing_or_unknown_fails_closed(tmp_path, config, reason):
+    path = tmp_path / "reference-readiness.sqlite"
+    with SQLiteStore.open(path) as store:
+        store.create_project(fixture._PROJECT, "Synthetic fixture")
+        if config is not None:
+            transport = fixture._bound_transport(store)
+            assert fixture._call(
+                transport, "command", "create_config_revision",
+                revision_id="incomplete", version=1, config=config,
+            )["ok"]
+            assert fixture._call(
+                transport, "command", "activate_config", revision_id="incomplete",
+            )["ok"]
+    with SQLiteStore.open(path) as store:
+        result = fixture._reference_check(fixture._bound_transport(store))
+        assert result == {"passed": False, "reason_code": reason}
+
+
+def test_other_project_available_reference_cannot_be_seen_or_used(monkeypatch):
+    with SQLiteStore.open() as store:
+        store.create_project(fixture._PROJECT, "Synthetic fixture")
+        store.create_project(OTHER, "Synthetic neighbor")
+        other = SQLiteConfigRegistry(store, bound_project_id=OTHER)
+        _create(other, "other-config", 1, OTHER, {"fixture_reference": "fixture-reference-a"})
+        other.activate(OTHER, "other-config")
+        observed_projects = []
+        observe = SQLiteConfigRegistry.active
+
+        def record(registry, project):
+            observed_projects.append(project)
+            return observe(registry, project)
+
+        monkeypatch.setattr(SQLiteConfigRegistry, "active", record)
+        transport = fixture._bound_transport(store)
+        denied = _call(transport, "readiness", kind="query", project=OTHER)["data"]
+        assert denied["ready"] is False and denied["publish_authorized"] is False
+        assert [check["reason_code"] for check in denied["checks"]] == ["evidence_unavailable"]
+        assert observed_projects == []
+        assert fixture._reference_check(transport) == {
+            "passed": False, "reason_code": "missing_secret_reference",
+        }
+        assert observed_projects == [fixture._PROJECT]
