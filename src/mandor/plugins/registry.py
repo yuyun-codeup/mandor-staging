@@ -11,10 +11,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Self
 
-from mandor.project_access import AccessDeniedError, ProjectAccessController
+from mandor.project_access import AccessDeniedError, ProjectAccessController, Role
 
 from .catalog import catalog_manifest, checked_config
 from .models import (
+    PluginAuditEntry,
     PluginBinding,
     PluginError,
     PluginManifest,
@@ -33,6 +34,12 @@ _SCHEMA = (
     """CREATE TABLE plugin_pins(
         project_id TEXT NOT NULL, run_id TEXT NOT NULL, plugin_id TEXT NOT NULL, revision INTEGER NOT NULL,
         PRIMARY KEY(project_id,run_id,plugin_id), FOREIGN KEY(project_id,plugin_id,revision)
+        REFERENCES plugin_revisions(project_id,plugin_id,revision))""",
+    """CREATE TABLE plugin_audit(
+        project_id TEXT NOT NULL, sequence INTEGER NOT NULL CHECK(sequence>0),
+        plugin_id TEXT NOT NULL, revision INTEGER NOT NULL, actor_id TEXT NOT NULL, role TEXT NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('install','configure','enable','disable','uninstall','rollback','pin')),
+        PRIMARY KEY(project_id,sequence), FOREIGN KEY(project_id,plugin_id,revision)
         REFERENCES plugin_revisions(project_id,plugin_id,revision))""",
 )
 
@@ -95,7 +102,12 @@ class PluginRegistry:
             app = db.execute("PRAGMA application_id").fetchone()[0]
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if app == _APP_ID and version == 1:
-                pass
+                tables = {
+                    row[0]
+                    for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")
+                }
+                if tables != {"plugin_revisions", "plugin_pins", "plugin_audit"}:
+                    raise PluginError("unrecognized_store")
             elif (
                 create
                 and not read_only
@@ -195,13 +207,15 @@ class PluginRegistry:
 
     def _append(
         self,
+        who: PluginPrincipal,
+        action: str,
         previous: int,
         project: str,
         manifest: PluginManifest,
         state: str,
         config: tuple[tuple[str, str], ...],
     ) -> PluginBinding:
-        binding = PluginBinding(manifest, project, previous + 1, state, config)
+        binding = PluginBinding(manifest, project, _version(previous + 1), state, config)
         self._db.execute(
             "INSERT INTO plugin_revisions(project_id,plugin_id,revision,state,manifest,config) "
             "VALUES (?,?,?,?,?,?)",
@@ -214,7 +228,68 @@ class PluginRegistry:
                 json.dumps(dict(config)),
             ),
         )
+        self._record_audit(who, binding, action)
         return binding
+
+    def _record_audit(self, who: PluginPrincipal, binding: PluginBinding, action: str) -> None:
+        # Caller holds the same BEGIN IMMEDIATE transaction as the mutation. Sequences are
+        # project-local: neither the cursor nor its gaps reveal activity in a different project.
+        previous = self._db.execute(
+            "SELECT COALESCE(MAX(sequence), 0) FROM plugin_audit WHERE project_id=?",
+            (binding.project_id,),
+        ).fetchone()[0]
+        result = self._db.execute(
+            "INSERT INTO plugin_audit(project_id,sequence,plugin_id,revision,actor_id,role,action) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (
+                binding.project_id,
+                _version(previous + 1),
+                binding.manifest.id,
+                binding.revision,
+                who.actor_id,
+                who.role.value,
+                action,
+            ),
+        )
+        if result.rowcount != 1:
+            raise PluginError("audit_unavailable")
+
+    def audit(
+        self, who: PluginPrincipal, project: str, *, after: int = 0, limit: int = 50
+    ) -> tuple[PluginAuditEntry, ...]:
+        """Cursor-based committed mutation records; only trusted project auditors/admins may read."""
+        self._authorize(who, project, "audit")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise PluginError("invalid_limit")
+        rows = self._db.execute(
+            "SELECT sequence,plugin_id,revision,actor_id,role,action FROM plugin_audit "
+            "WHERE project_id=? AND sequence>? ORDER BY sequence LIMIT ?",
+            (project, _version(after, zero=True), limit),
+        )
+        entries = []
+        for row in rows:
+            if row["role"] not in {item.value for item in Role} or row["action"] not in {
+                "install",
+                "configure",
+                "enable",
+                "disable",
+                "uninstall",
+                "rollback",
+                "pin",
+            }:
+                raise PluginError("invalid_record")
+            entries.append(
+                PluginAuditEntry(
+                    project,
+                    _version(row["sequence"]),
+                    scope_id(row["plugin_id"]),
+                    _version(row["revision"]),
+                    scope_id(row["actor_id"]),
+                    row["role"],
+                    row["action"],
+                )
+            )
+        return tuple(entries)
 
     def install(
         self,
@@ -238,7 +313,7 @@ class PluginRegistry:
             previous = old.revision if old else 0
             if previous != _version(expected_revision, zero=True):
                 raise PluginError("revision_conflict")
-            return self._append(previous, project, manifest, "disabled", refs)
+            return self._append(who, "install", previous, project, manifest, "disabled", refs)
 
     def inspect(self, who: PluginPrincipal, project: str, plugin: str) -> PluginBinding:
         self._authorize(who, project, "read")
@@ -302,7 +377,7 @@ class PluginRegistry:
                 ]
             if new_config == old.config and state == old.state:
                 return old
-            return self._append(old.revision, project, manifest, state, new_config)
+            return self._append(who, action, old.revision, project, manifest, state, new_config)
 
     def require(
         self, who: PluginPrincipal, project: str, plugin: str, capability: str
@@ -348,4 +423,5 @@ class PluginRegistry:
                 "INSERT INTO plugin_pins(project_id,run_id,plugin_id,revision) VALUES (?,?,?,?)",
                 (project, run, plugin, binding.revision),
             )
+            self._record_audit(who, binding, "pin")
             return binding

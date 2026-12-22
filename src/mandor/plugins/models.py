@@ -180,3 +180,27 @@ class PluginBinding:
             "enabled": self.state == "enabled",
             "installed": self.state != "uninstalled",
         }
+
+
+@dataclass(frozen=True, slots=True)
+class PluginAuditEntry:
+    """Minimal committed operation; never includes configuration, run ids or raw payloads."""
+
+    project_id: str
+    sequence: int
+    plugin_id: str
+    revision: int
+    actor_id: str
+    role: str
+    action: str
+
+    def safe_dict(self) -> dict[str, object]:
+        return {
+            "project_id": self.project_id,
+            "sequence": self.sequence,
+            "plugin_id": self.plugin_id,
+            "revision": self.revision,
+            "actor_id": self.actor_id,
+            "role": self.role,
+            "action": self.action,
+        }

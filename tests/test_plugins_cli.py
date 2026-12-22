@@ -106,6 +106,9 @@ def test_scoped_cli_lifecycle_and_safe_errors(tmp_path):
     assert removed["installed"] is False and removed["revision"] == 6
     assert not _cli(tmp_path, *args, "list")
     assert _cli(tmp_path, *args, "inspect", "fake-tracker") == removed
+    page = _cli(tmp_path, *args, "audit", "--after", "1", "--limit", "2")
+    assert [(r["action"], r["sequence"]) for r in page] == [("enable", 2), ("pin", 3)]
+    assert all(r["project_id"] == "alpha" and r["actor_id"] == "local-operator" for r in page)
     assert _cli(tmp_path, *args, "snapshot", "fake-tracker", "--run", "owner-run") == pinned
     assert "unknown_plugin" in _cli(tmp_path, "describe", "private-marker", status=1)
     assert "private-marker" not in _cli(

@@ -269,3 +269,98 @@ def test_compare_and_set_is_atomic_across_independent_connections(tmp_path: Path
     with ThreadPoolExecutor(2) as pool:
         result = [future.result(timeout=8) for future in [pool.submit(enable), pool.submit(enable)]]
     assert set(result) == {2, "revision_conflict"}
+    with PluginRegistry(db, access=access, read_only=True) as reader:
+        assert [(r.action, r.revision) for r in reader.audit(ADMIN, "alpha")] == [
+            ("install", 1),
+            ("enable", 2),
+        ]
+
+
+def test_committed_audit_is_private_project_scoped_paginated_and_persistent(tmp_path, access):
+    db = tmp_path / "plugins.db"
+    auditor = PluginPrincipal("alpha", "inspector", Role.AUDITOR)
+    with PluginRegistry(db, access=access) as repo:
+        repo.install(ADMIN, "alpha", FAKE_TRACKER, READY)
+        repo.install(OTHER, "bravo", FAKE_TRACKER, EMPTY)
+        with pytest.raises(PluginError, match="access_denied"):
+            repo.change(WORKER, "alpha", PLUGIN, "enable", expected_revision=1)
+        with pytest.raises(PluginError, match="revision_conflict"):
+            repo.change(ADMIN, "alpha", PLUGIN, "enable", expected_revision=8)
+        repo.change(ADMIN, "alpha", PLUGIN, "enable", expected_revision=1)
+        repo.change(ADMIN, "alpha", PLUGIN, "enable", expected_revision=2)
+        repo.pin(WORKER, "alpha", "private-run-marker", PLUGIN)
+        repo.pin(WORKER, "alpha", "private-run-marker", PLUGIN)
+        repo.change(ADMIN, "alpha", PLUGIN, "configure", expected_revision=2, config=EMPTY)
+        repo.change(ADMIN, "alpha", PLUGIN, "rollback", expected_revision=3, target_revision=2)
+        repo.change(ADMIN, "alpha", PLUGIN, "disable", expected_revision=4)
+        repo.change(ADMIN, "alpha", PLUGIN, "uninstall", expected_revision=5)
+    with PluginRegistry(db, access=access, read_only=True) as reader:
+        records = reader.audit(auditor, "alpha")
+        assert [(r.sequence, r.action, r.revision) for r in records] == [
+            (1, "install", 1),
+            (2, "enable", 2),
+            (3, "pin", 2),
+            (4, "configure", 3),
+            (5, "rollback", 4),
+            (6, "disable", 5),
+            (7, "uninstall", 6),
+        ]
+        assert all(r.project_id == "alpha" and r.plugin_id == PLUGIN for r in records)
+        assert (records[2].actor_id, records[2].role) == ("reader", "worker")
+        assert (records[0].actor_id, records[0].role) == ("maintainer", "project_admin")
+        assert records[2:4] == reader.audit(auditor, "alpha", after=2, limit=2)
+        assert [r.sequence for r in reader.audit(OTHER, "bravo")] == [1]
+        assert "private-run-marker" not in repr(records) and "fixture://" not in repr(records)
+        with pytest.raises(PluginError, match="access_denied"):
+            reader.audit(auditor, "bravo")
+        with pytest.raises(PluginError, match="access_denied"):
+            reader.audit(WORKER, "alpha")
+        for bad in (0, True, -1, 101):
+            with pytest.raises(PluginError, match="invalid_limit"):
+                reader.audit(auditor, "alpha", limit=bad)
+
+
+@pytest.mark.parametrize("action", ["install", "enable", "pin"])
+def test_refused_audit_insert_rolls_back_mutation_after_reopen(tmp_path, access, action):
+    db = tmp_path / "plugins.db"
+    with PluginRegistry(db, access=access) as repo:
+        if action != "install":
+            repo.install(ADMIN, "alpha", FAKE_TRACKER, READY)
+        if action == "pin":
+            repo.change(ADMIN, "alpha", PLUGIN, "enable", expected_revision=1)
+        before = repo.audit(ADMIN, "alpha")
+        original = repo.list(ADMIN, "alpha")
+        # A real SQLite write failure after the binding or pin has already been inserted.
+        with sqlite3.connect(db) as injected:
+            injected.execute(
+                "CREATE TRIGGER unavailable_audit BEFORE INSERT ON plugin_audit "
+                "BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"
+            )
+        with pytest.raises(PluginError, match="store_unavailable"):
+            if action == "install":
+                repo.install(ADMIN, "alpha", FAKE_TRACKER, READY)
+            elif action == "enable":
+                repo.change(ADMIN, "alpha", PLUGIN, action, expected_revision=1)
+            else:
+                repo.pin(WORKER, "alpha", "new-run", PLUGIN)
+    with PluginRegistry(db, access=access, read_only=True) as reader:
+        assert reader.list(ADMIN, "alpha") == original
+        assert reader.audit(ADMIN, "alpha") == before
+        with pytest.raises(PluginError, match="pin_not_found"):
+            reader.snapshot(ADMIN, "alpha", "new-run", PLUGIN)
+
+
+def test_error_after_audit_and_mutation_creates_no_success_record(tmp_path, access, monkeypatch):
+    db = tmp_path / "plugins.db"
+    with PluginRegistry(db, access=access) as repo:
+        record = repo._record_audit
+
+        def fail_before_commit(*args):
+            record(*args)
+            raise sqlite3.OperationalError("fixture abort after durable writes, before commit")
+
+        monkeypatch.setattr(repo, "_record_audit", fail_before_commit)
+        with pytest.raises(PluginError, match="store_unavailable"):
+            repo.install(ADMIN, "alpha", FAKE_TRACKER, READY)
+    with PluginRegistry(db, access=access, read_only=True) as reader:
+        assert reader.list(WORKER, "alpha") == reader.audit(ADMIN, "alpha") == ()

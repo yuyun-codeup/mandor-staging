@@ -20,12 +20,13 @@ def local_principal(
     project_id: str,
     *,
     management: bool = False,
+    auditing: bool = False,
 ) -> tuple[ProjectAccessController, PluginPrincipal]:
     """Same-user, explicitly selected LOCAL store only. Not an authentication mechanism for a server."""
     project = scope_id(project_id)
     access = ProjectAccessController()
     access.register_project(project)
-    role = Role.PROJECT_ADMIN if management else Role.OPERATOR
+    role = Role.PROJECT_ADMIN if management else (Role.AUDITOR if auditing else Role.OPERATOR)
     return access, PluginPrincipal(project, "local-operator", role)
 
 
@@ -43,6 +44,7 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         ("catalog", "list bundled adapters"),
         ("describe", "show a bundled manifest"),
         ("list", "list installed plugins"),
+        ("audit", "read a page of committed plugin mutations in this project"),
         ("inspect", "inspect a current binding"),
         ("install", "register disabled, optionally verifying a manifest from stdin"),
         ("configure", "replace the reference-only configuration"),
@@ -55,8 +57,13 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         ("use", "use the local fake tracker's query capability"),
     ):
         sub = actions.add_parser(name, help=description, allow_abbrev=False)
-        if name not in {"catalog", "list"}:
+        if name not in {"catalog", "list", "audit"}:
             sub.add_argument("plugin_id", metavar="PLUGIN")
+        if name == "audit":
+            sub.add_argument(
+                "--after", type=int, default=0, help="exclusive project-local sequence"
+            )
+            sub.add_argument("--limit", type=int, default=50, help="maximum records (1-100)")
         if name in _MANAGEMENT:
             sub.add_argument(
                 "--expected",
@@ -117,12 +124,19 @@ def _dispatch(args: argparse.Namespace) -> object:
             if candidate != manifest:
                 raise PluginError("manifest_mismatch")
 
-    access, who = local_principal(args.project, management=action in _MANAGEMENT)
+    access, who = local_principal(
+        args.project, management=action in _MANAGEMENT, auditing=action == "audit"
+    )
     read_only = action not in _MANAGEMENT and action != "pin"
     with PluginRegistry(
         args.db, access=access, read_only=read_only, create=action == "install"
     ) as registry:
         project = who.project_id
+        if action == "audit":
+            return [
+                entry.safe_dict()
+                for entry in registry.audit(who, project, after=args.after, limit=args.limit)
+            ]
         if action == "list":
             return [item.safe_dict() for item in registry.list(who, project)]
         plugin = args.plugin_id

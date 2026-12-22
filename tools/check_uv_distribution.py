@@ -127,6 +127,10 @@ def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -
         require(queried["source"] == "local_fixture" and queried["project_id"] == "fixture"
                 and queried["tasks"] == [{"task_id": "demo-task", "state": "ready"}],
                 "bundled tracker did not query its scoped fixture")
+        audit = json.loads(execute("plugin_audit", *args, "audit").stdout)
+        require([(item["action"], item["revision"]) for item in audit] == [("install", 1), ("enable", 2)]
+                and all(item["project_id"] == "fixture" for item in audit),
+                "bundled plugin lifecycle audit is missing")
     invalid = execute("invalid_subcommand", "not-a-mandor-command", expected=2)
     diagnostics = invalid.stderr.strip().lower()
     require(not invalid.stdout and "usage:" in diagnostics

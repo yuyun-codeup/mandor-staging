@@ -29,6 +29,7 @@ plugins rollback fake-tracker --expected 3 --to 2
 plugins disable fake-tracker --expected 4
 plugins uninstall fake-tracker --expected 5
 plugins snapshot fake-tracker --run sample-run
+plugins audit --after 0 --limit 20
 ```
 
 Query pertama membaca satu task `demo-task` dari `FakeTracker`; query kedua menghasilkan
@@ -57,6 +58,11 @@ Perintah itu menginstal **Mandor** dari wheel lokal; tidak menginstal paket plug
   mengubah binding. Rollback memulihkan **konfigurasi** sebagai revisi baru, tidak mengaktifkan
   plugin. Run pin menyimpan revisi awalnya. Uninstall menyimpan tombstone dan riwayat;
   arsipkan database sebelum membuang riwayat yang masih diperlukan.
+- Setiap perubahan binding dan pin baru mencatat aktor, role, operasi dan revisi dalam
+  **transaksi SQLite yang sama**. Jika pencatatan gagal, perubahan juga gagal. Penolakan,
+  konflik, no-op, dan replay tidak membuat catatan sukses baru. Audit baca-saja dibatasi
+  ke auditor/admin pada project yang sama, dengan cursor per project dan maksimum 100 baris
+  per halaman. Audit tidak menyimpan ID run, konfigurasi, payload atau isi fixture.
 - Ini antarmuka operator lokal untuk direktori tepercaya, bukan layanan autentikasi multiuser.
   File baru dibuat dengan mode `0600`; symlink, file yang dapat ditulis akun lain, dan database
   lain yang berisi tabel tidak dipakai. Jangan mempercayakan direktori atau database input
