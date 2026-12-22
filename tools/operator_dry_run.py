@@ -23,6 +23,7 @@ from mandor_lab.storage.project_restore import (
     restore_fixture_graph,
 )
 from mandor_lab.storage.project_restore_plan import RestorePlanError
+from mandor_lab.storage.snapshot_artifact_restore import rehearse as rehearse_linked_restore
 from mandor_lab.storage.sqlite import MIGRATIONS
 from mandor_lab.transport.local import LocalTransport
 
@@ -33,6 +34,7 @@ _LIMITS = {
     "readiness": "Injected fixture counters, capabilities and reference availability.",
     "sqlite_backup_restore": "One disposable SQLite backup and copy; no existing database.",
     "project_graph_restore": "Task/run/step only; no artifacts or operational restore.",
+    "linked_snapshot_restore": "One sealed local SQLite snapshot and required artifact bytes only.",
     "release_fixture": "Sample package consistency; no verification of the real CI run.",
     "sqlite_fixture_windows": "Parse and classify existing examples; no benchmark or staging data.",
 }
@@ -219,8 +221,15 @@ def run_checks() -> dict:
             checks["project_graph_restore"] = _graph_restore(source, project)
             checks.update(_query_checks(source, project, backup_check, schema))
     except (OSError, sqlite3.Error, DomainError, ValueError, TypeError):
-        for name in _LIMITS.keys() - {"release_fixture", "sqlite_fixture_windows"}:
+        for name in _LIMITS.keys() - {
+            "release_fixture", "sqlite_fixture_windows", "linked_snapshot_restore",
+        }:
             checks[name] = _check(name, False, reason="fixture_preflight_unavailable")
+    linked = rehearse_linked_restore()
+    checks["linked_snapshot_restore"] = _check(
+        "linked_snapshot_restore", linked["status"] == "pass", reason=linked["reason"],
+        counts=linked.get("counts"), decision=linked["decision"],
+    )
     return checks
 
 
