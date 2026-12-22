@@ -46,3 +46,30 @@ jobs:
           path: ${{ runner.temp }}/release-incident.json
           if-no-files-found: error
           retention-days: 14
+
+  json-compatibility:
+    name: Release evidence JSON (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the project's pinned uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - name: Verify the fixture CLI with the locked environment
+        env:
+          FIXTURE_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          uv run --locked --python "$FIXTURE_PYTHON" python -VV
+          uv run --locked --python "$FIXTURE_PYTHON" python -m pytest tests/test_release_evidence.py
