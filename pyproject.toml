@@ -9,14 +9,30 @@ description = "Mandor 2 control plane foundation"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+mandor = "mandor_lab.cli:main"
+
+# Compatibility for existing pip-based contributors and workflows.
 [project.optional-dependencies]
 dev = [
   "pytest>=8.0",
   "ruff>=0.6",
 ]
 
+# Reuse the legacy extra as the sole list of development tools.
+[dependency-groups]
+dev = ["mandor-lab[dev]"]
+
+[tool.uv]
+required-version = "==0.13.15"
+
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["mandor_lab", "mandor_lab.*"]
+namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
