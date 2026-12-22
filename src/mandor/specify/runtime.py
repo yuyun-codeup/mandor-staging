@@ -215,15 +215,23 @@ class SpecifyWorkflows:
 
     def inspect(self, who: PluginPrincipal, project_id: str,
                 read: Callable[[], bytes | str]) -> ImportedWorkflow:
-        self._permit(who, project_id, "read")
-        return import_workflow(read())
+        initial = self._permit(who, project_id, "read")
+        result = import_workflow(read())
+        if self._permit(who, project_id, "read") != initial:
+            reject("binding_changed")
+        return result
 
     def start(self, who: PluginPrincipal, project_id: str, run_id: str, *,
               config_revision_id: str, read: Callable[[], bytes | str]) -> dict:
         bind = self._permit(who, project_id, "run")
+        if self._read_only:
+            reject("read_only")
         identifier(run_id)
         identifier(config_revision_id)
         workflow = import_workflow(read())
+        # Reading host input may block; do not use an old binding after disable/reconfigure.
+        if self._permit(who, project_id, "run") != bind:
+            reject("binding_changed")
         plan = [s.status() for s in workflow.steps]
         encoded = canonical(plan)
         with self._atomic(write=True) as db:
@@ -269,6 +277,8 @@ class SpecifyWorkflows:
             reject("invalid_verdict")
         request = _digest(canonical([who.actor_id, gate_id, expected_revision, fingerprint, verdict]))
         with self._atomic(write=True) as db:
+            if self._permit(who, project_id, "review") != bind:
+                reject("binding_changed")
             row = self._row(db, project_id, run_id, bind)
             if who.actor_id == row["actor"]:
                 reject("independent_reviewer_required")

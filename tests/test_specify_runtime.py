@@ -191,3 +191,16 @@ def test_missing_malformed_store_and_source_leave_no_snapshot(ctx, tmp_path) -> 
         pytest.raises(SpecifyError, match="untrusted_store"),
     ):
         start(engine, ctx)
+
+
+def test_revocation_during_import_and_read_only_handle_do_not_create_state(ctx) -> None:
+    def revoke():
+        ctx.reg.change(ctx.admin, P, "specify", "disable", expected_revision=2)
+        ctx.reg.change(ctx.admin, P, "specify", "enable", expected_revision=3)
+        return FIXTURE.read_bytes()
+
+    with open_store(ctx, read_only=True) as engine, pytest.raises(SpecifyError, match="read_only"):
+        start(engine, ctx, read=lambda: pytest.fail("read on a read-only start"))
+    with open_store(ctx) as engine, pytest.raises(SpecifyError, match="binding_changed"):
+        start(engine, ctx, read=revoke)
+    assert not ctx.store.exists()
