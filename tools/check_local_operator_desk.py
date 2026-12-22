@@ -104,6 +104,9 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
         page = ctx.new_page()
         page.on("pageerror", lambda _: errors.append("Browser script error"))
         if width == 1366:
+            # Install before navigation so React and its interval use the
+            # same simulated browser clock. SQLite stays on real time.
+            page.clock.install()
             with page.expect_request(lambda req: req.url == origin + "/api/v1/overview"):
                 page.goto(url, wait_until="domcontentloaded")
             expect(page.get_by_text("Reading local records", exact=True)).to_be_visible()
@@ -193,12 +196,21 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
             page.get_by_role("button", name="Retry read").click()
             expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
             checks.append("unavailable snapshot/hold/restore")
-            # Freeze clock in this tab only, not SQLite timestamps or backend observations.
-            page.clock.install()
-            page.clock.fast_forward(70_000)
-            expect(page.get_by_text("Refresh required", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Retry read").click()
-            expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
+            current = page.get_by_text("Read, never operate", exact=True)
+            stale = page.get_by_text("Refresh required", exact=True)
+            page.clock.fast_forward(45_000)
+            expect(current).to_be_visible()
+            expect(stale).to_have_count(0)
+            page.clock.fast_forward(25_000)
+            expect(stale).to_be_visible()
+            expect(current).to_have_count(0)
+            with page.expect_response(
+                lambda res: res.url == origin + "/api/v1/overview", timeout=15_000
+            ) as retried:
+                page.get_by_role("button", name="Retry read").click()
+            assert retried.value.status == 200
+            expect(current).to_be_visible()
+            expect(stale).to_have_count(0)
             checks += [
                 "13 scoped list views",
                 "persisted detail",
@@ -206,6 +218,7 @@ def run_case(browser, db, width, height, role, name, output, shots, checks, plug
                 "filter/empty",
                 "capabilities",
                 "stale/refresh",
+                "fresh before expiry, stale rows hidden, fresh GET on retry",
             ]
         elif width == 820:
             go("Attempts")
