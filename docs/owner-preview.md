@@ -63,9 +63,9 @@ cakupan visual lebih luas, lihat
 dan [ReUI component preview QA](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/dashboard-reui-qa.yml).
 
 Untuk menguji Mandor di luar smoke UI, ikuti
-[panduan 13 grup fixture](https://github.com/yuyun-codeup/mandor-staging/blob/main/docs/qa/owner-feature-pack.md).
+[panduan 18 grup fixture](https://github.com/yuyun-codeup/mandor-staging/blob/main/docs/qa/owner-feature-pack.md).
 Workflow [Owner feature test pack](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-feature-pack.yml)
-mengunggah `mandor-owner-feature-pack-*`, **laporan JSON, bukan ZIP preview
+mengunggah `mandor-owner-feature-pack-*`, **laporan JSON dan bukti screenshot, bukan ZIP preview
 yang bisa dijalankan**. Review visual dan tes sintetis tidak membuktikan
 staging atau provider nyata.
 

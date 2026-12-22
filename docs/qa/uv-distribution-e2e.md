@@ -70,4 +70,4 @@ Cocokkan `source_sha`, `github_run_id`/`github_run_attempt`, versi Python/uv/pak
 serta ringkasan enam field smoke yang diverifikasi, bukan stdout aplikasi mentah. Field `module_smoke` menguji jalur modul, dan `legacy_absent` berasal dari pemeriksaan wheel terpasang. Job menguji Python 3.11.
 Artefak hanya diunggah saat pemeriksaan berhasil; kesalahan ada di log job. Ini smoke distribusi
 berbasis fixture (`HOLD`, `publish_authorized=false`), bukan pengganti
-[paket uji 13 grup](owner-feature-pack.md), uji provider nyata, sign-off staging atau izin rilis.
+[paket uji 18 grup](owner-feature-pack.md), uji provider nyata, sign-off staging atau izin rilis.

@@ -10,6 +10,7 @@ class Feature:
     witnesses: tuple[tuple[str, str], ...]
     preview: bool = False
     single_case: tuple[str, str] | None = None
+    named_only: bool = False
 
 
 FEATURES = {
@@ -90,11 +91,46 @@ FEATURES = {
          ("test_workflow_catalog", "test_registry_binding_migration_and_run_snapshot_are_version_pinned"),
          ("test_advanced_observability", "test_projection_rebuild_is_deterministic_and_secret_safe")),
     ),
+    "mandor-distribution": Feature(
+        (163, 164, 166, 167, 168), ("test_uv_distribution_check",),
+        (("test_uv_distribution_check", "test_record_must_match_the_exact_wheel_inventory"),),
+        named_only=True,
+    ),
+    "plugin-lifecycle": Feature(
+        (164, 168), ("test_plugins", "test_plugins_cli"),
+        (("test_plugins_cli", "test_scoped_cli_lifecycle_and_safe_errors"),
+         ("test_plugins", "test_committed_audit_is_private_project_scoped_paginated_and_persistent"),
+         ("test_plugins", "test_refused_audit_insert_rolls_back_mutation_after_reopen")),
+        named_only=True,
+    ),
+    "local-operator-desk": Feature(
+        (165, 168), ("test_local_dashboard_app", "test_owner_joined_desk"),
+        (("test_local_dashboard_app", "test_reject_writable_or_wal_sources_without_creating_sidecars"),
+         ("test_local_dashboard_app", "test_registry_attachment_uses_real_scoped_read_api"),
+         ("test_owner_joined_desk", "test_only_enabled_matching_project_and_run_expose_six_reopened_states")),
+        named_only=True,
+    ),
+    "orca-recorded": Feature(
+        (166, 168), ("test_orca_registry", "test_orca_observer"),
+        (("test_orca_registry", "test_installed_entrypoints_without_checkout_or_network"),
+         ("test_orca_observer", "test_recorded_file_at_boundary_and_symlink_denial"),
+         ("test_orca_observer", "test_projection_strips_names_absolute_paths_and_free_form_status")),
+        named_only=True,
+    ),
+    "specify-workflow": Feature(
+        (167, 168), ("test_specify_definition", "test_specify_runtime"),
+        (("test_specify_definition", "test_official_pinned_unmodified_sdd_and_canonical_roundtrip"),
+         ("test_specify_runtime", "test_start_pause_restart_stale_gates_replay_and_terminal"),
+         ("test_specify_runtime", "test_immutable_snapshot_and_binding"),
+         ("test_specify_runtime", "test_concurrent_verdict_exactly_once_across_connections")),
+        named_only=True,
+    ),
 }
 
 # Intentionally not selected by the runner: nothing here is reported as a pass.
 PENDING = (
     ("staging_rehearsal_and_sign_off", (12, 53), "real_environment_required"),
+    ("orca_desktop_live", (166,), "authorized_desktop_session_not_tested"),
     ("real_provider_e2e", (13,), "sandbox_provider_and_owner_approval_required"),
     ("production_release_and_rollout", (27, 28, 29, 30, 32, 34), "separate_readiness_and_release_authority_required"),
 )

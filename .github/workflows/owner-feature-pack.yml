@@ -32,10 +32,11 @@ permissions:
 jobs:
   owner-pack:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/locked-python
         with:
@@ -55,9 +56,11 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/mandor-browser
         run: |
           test -z "$(git status --porcelain)"
-          uv run --locked --group browser python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
+          uv run --locked --group browser python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json" --evidence-dir "$RUNNER_TEMP/mandatory-evidence"
           test -z "$(git status --porcelain)"
-      - name: Verify queue subset includes the bounded witness without a full pack pass
+      - name: Verify exact checkout and independent full versus subset receipts
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           uv run --locked --group browser python tools/run_owner_feature_tests.py --feature queue --report "$RUNNER_TEMP/mandor-feature-selection.json"
           python - <<'PY'
@@ -68,15 +71,26 @@ jobs:
           root = Path(os.environ["RUNNER_TEMP"])
           full = json.loads((root / "mandor-feature-report.json").read_text(encoding="utf-8"))
           selected = json.loads((root / "mandor-feature-selection.json").read_text(encoding="utf-8"))
-          assert full["source_sha"] == selected["source_sha"]
+          assert full["source_sha"] == selected["source_sha"] == os.environ["EXPECTED_SHA"]
+          assert full["github_run_id"] == selected["github_run_id"] == os.environ["GITHUB_RUN_ID"]
+          assert full["github_run_attempt"] == selected["github_run_attempt"] == os.environ["GITHUB_RUN_ATTEMPT"]
           assert full["run_id"] != selected["run_id"]
           assert selected["selected_checks_passed"] and not selected["implemented_fixture_pack_complete"]
-          assert full["summary"] == {"passed": 13, "failed": 0, "skipped": 0}
+          assert full["summary"] == {"passed": 18, "failed": 0, "skipped": 0}
           assert full["implemented_fixture_pack_complete"]
-          assert selected["summary"] == {"passed": 1, "failed": 0, "skipped": 12}
+          assert selected["summary"] == {"passed": 1, "failed": 0, "skipped": 17}
           full_queue = next(item for item in full["results"] if item["feature"] == "queue")
           assert [item for item in selected["results"] if item["status"] == "passed"] == [full_queue]
           assert 139 in full_queue["issues"]
+          selected_only = [item for item in selected["results"] if item["status"] == "skipped"]
+          assert all(item["cases"] == 0 and "receipt" not in item for item in selected_only)
+          receipts = {item["feature"]: item for item in full["results"]}
+          wheel = receipts["mandor-distribution"]["receipt"]
+          assert wheel["source_sha"] == full["source_sha"] and wheel["checkout_and_wheel_verified"]
+          desk = receipts["local-operator-desk"]["receipt"]
+          saved = root / "mandatory-evidence" / "local-operator-desk" / "manifest.json"
+          assert json.loads(saved.read_text(encoding="utf-8")) == desk
+          assert len(desk["screenshots"]) == 4 and desk["source_sha"] == full["source_sha"]
           for report in (full, selected):
               assert report["release_decision"] == "HOLD"
               assert not report["publish_authorized"] and not report["merge_authorized"]
@@ -89,5 +103,6 @@ jobs:
           path: |
             ${{ runner.temp }}/mandor-feature-report.json
             ${{ runner.temp }}/mandor-feature-selection.json
+            ${{ runner.temp }}/mandatory-evidence/
           retention-days: 14
-          if-no-files-found: warn
+          if-no-files-found: error
