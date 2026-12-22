@@ -58,11 +58,21 @@ def test_operator_fixture_happy_path():
         "health",
         "readiness",
         "sqlite_backup_restore",
+        "linked_snapshot_restore",
         "project_graph_restore",
         "release_fixture",
         "sqlite_fixture_windows",
     }
     assert all(item["status"] == "pass" for item in checks.values())
+    linked = checks["linked_snapshot_restore"]
+    assert linked["decision"] == "HOLD"
+    assert linked["counts"] == {
+        "required_artifacts_verified": 2,
+        "required_bytes_verified": 54,
+        "audit_records_verified": 2,
+        "pending_outbox_verified": 2,
+    }
+    assert "fixture-artifact" not in json.dumps(linked)
     windows = checks["sqlite_fixture_windows"]
     assert windows["history"] == "consecutive"
     assert "busy_at_least_0_1_percent_twice" in windows["signals"]
