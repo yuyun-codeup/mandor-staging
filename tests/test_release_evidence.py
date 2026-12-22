@@ -151,6 +151,7 @@ def test_escaped_backslash_at_string_end_does_not_hide_following_containers():
 
 @pytest.mark.parametrize("raw", [
     br'{"name":1,"\u006eame":2}',
+    b'{"text":"private-note-\xff"}',
     b'{"text":"private-note", "items":[}',
     b'["private-note' + b"\\",
 ])
