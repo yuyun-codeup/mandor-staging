@@ -5,7 +5,11 @@ recovery. Repositori publik ini berisi implementasi, tes, dan dokumentasi Mandor
 Mulai dari [roadmap publik #2](https://github.com/yuyun-codeup/mandor-staging/issues/2)
 untuk melihat cakupan pekerjaan.
 
-## Buka preview ReUI
+## Dashboard operator lokal
+
+[Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari database SQLite Mandor yang sudah ada: mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider.
+
+## Buka preview ReUI (data sintetis)
 
 [Panduan preview pemilik](docs/owner-preview.md) menunjukkan cara build dari
 checkout dan membuka dashboard interaktif read-only di **http://127.0.0.1:8765/**.
