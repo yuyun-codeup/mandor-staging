@@ -51,7 +51,7 @@ selesai. Ctrl+C menghentikan grup proses yang dimulai oleh paket pada host POSIX
 | --- | --- | --- | --- |
 | `preview` | ReUI operator #27/#72, paket owner #109 | Build terpin, launcher loopback dan smoke browser plus model baca UI | Perangkat fisik, role/akses live, visual sign-off staging |
 | `owner-e2e` | Alur Mandor dasar #7, owner pack #108 | CLI E2E existing: task → run → artifact → review → simulated local/fake publish; recovery dan kasus ditolak | Perilaku provider/publish **nyata**; fixture hanya menulis fake state disposable |
-| `queue` | Scheduler #5, harness #75/#102, klaim #121, scaling #34 | Klaim bounded, fencing/restart, UNKNOWN, bench harness dan evidence sintetis | Throughput dan contention staging, bukan SLA |
+| `queue` | Scheduler #5, harness #75/#102, klaim #121, driver lokal #139, scaling #34 | Klaim bounded, fencing/restart, UNKNOWN, laporan sintetis, dan **satu** tes entry point concurrent writer `--ci` yang sudah ada | Throughput serta pengukuran 5 menit per window di staging, bukan SLA |
 | `quota` | Isolasi #28, persistence #120 | Policy/usage/receipt tahan reopen, penolakan antar proyek dan reservasi concurrent | Role lingkungan nyata, rollout multi-project |
 | `topology` | Batas GitHub fixture #10, topology #29/#119 | Rekonsiliasi/pin topology, drift, partial, rollback sintetis, capability GitHub terekam | Perilaku GitHub live atau akurasi rollback lintas repo; integrasi recorded runner #132 terpisah |
 | `artifacts` | Penyimpanan #32/#71, batch migration #115, review digest #126 | Restore/batch/idempotency fixture dan object-review verified/denied melalui test existing | Endpoint object store, kebijakan retention dan recovery dari storage nyata |
@@ -75,7 +75,27 @@ Unduhan CI dapat kedaluwarsa; jika tidak tersedia, jalankan perintah di atas
 untuk menghasilkan laporan baru. Tidak ada kredensial, raw log, atau artefak
 produksi di paket laporan.
 
+## Opsi: ukur contention lokal saja
+
+Grup `queue` menjalankan satu tes bernama
+`test_short_ci_entrypoint_reports_real_separate_writers_and_recovery` dari
+#139. Untuk melihat langsung laporan agregat dari perintah yang sama,
+setelah setup Python, jalankan:
+
+```sh
+python -m mandor_lab.sqlite_contention --ci
+```
+
+[Lihat panduan driver #139](../operations/sqlite-concurrent-writers.md) dan
+[workflow Concurrent SQLite writer fixture](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/sqlite-concurrent-writers.yml).
+Mode ini memakai database SQLite sekali pakai dan batas total 10 detik;
+mode fixture lain dibatasi maksimal 20 detik. Ini bukan pengukuran staging
+5 menit per window, bukan pilot, dan tidak memberi otorisasi.
+
 ## Prasyarat yang tidak dapat digantikan
+
+Untuk memisahkan keputusan rehearsal provider-disabled, izin pilot sandbox,
+dan promosi, gunakan [kartu keputusan operator](../operations/operator-rehearsal-decision-card.md).
 
 | Gate | Status di laporan ini |
 | --- | --- |
