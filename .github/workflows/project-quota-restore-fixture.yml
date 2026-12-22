@@ -9,6 +9,9 @@ on:
       - 'src/mandor_lab/project_quota.py'
       - 'src/mandor_lab/quota_rehearsal.py'
       - 'tests/test_project_quota_restore.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
   push:
     branches: [main]
     paths:
@@ -17,6 +20,9 @@ on:
       - 'src/mandor_lab/project_quota.py'
       - 'src/mandor_lab/quota_rehearsal.py'
       - 'tests/test_project_quota_restore.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -29,12 +35,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - uses: ./.github/actions/locked-python
       - name: Restore disposable project and replay quota reservation
-        env:
-          PYTHONPATH: src
         run: |
           python -m mandor_lab.storage.project_quota_restore > "$RUNNER_TEMP/project-quota-restore.json"
       - name: Upload aggregate fixture result

@@ -11,6 +11,8 @@ on:
       - "docs/qa/owner-feature-pack.md"
       - ".github/workflows/owner-feature-pack.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
   push:
     branches: ["main"]
     paths:
@@ -21,6 +23,8 @@ on:
       - "docs/qa/owner-feature-pack.md"
       - ".github/workflows/owner-feature-pack.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -33,9 +37,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/locked-python
         with:
-          python-version: "3.11"
+          profile: owner
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -45,18 +49,17 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/mandor-browser
         run: |
-          python -m pip install -e ".[dev]" playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Run the exact documented owner command
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/mandor-browser
         run: |
           test -z "$(git status --porcelain)"
-          python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
+          uv run --locked --group browser python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
           test -z "$(git status --porcelain)"
       - name: Verify queue subset includes the bounded witness without a full pack pass
         run: |
-          python tools/run_owner_feature_tests.py --feature queue --report "$RUNNER_TEMP/mandor-feature-selection.json"
+          uv run --locked --group browser python tools/run_owner_feature_tests.py --feature queue --report "$RUNNER_TEMP/mandor-feature-selection.json"
           python - <<'PY'
           import json
           import os

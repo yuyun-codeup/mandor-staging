@@ -3,19 +3,19 @@
 Jalankan **13 grup fixture sintetis**, bukan uji provider nyata atau
 persetujuan rilis. Untuk membuka dashboard interaktif tanpa menjalankan
 seluruh paket tes, ikuti [panduan preview ReUI pemilik](../owner-preview.md). Ini mengumpulkan jalur existing dari #108/#109 dan #119–#128,
-tidak membuat skenario fitur baru. Gunakan checkout bersih dan Python 3.11+.
+tidak membuat skenario fitur baru. Gunakan checkout bersih, Python 3.11, dan uv versi yang dipin di `pyproject.toml`.
 Paket dijalankan pada host **POSIX** (Linux/macOS), bukan Windows native.
 Untuk paket lengkap, siapkan Git, Node **24** dan Chromium Playwright.
 CI membuktikan jalur berikut pada Ubuntu; Windows native tidak diuji dan ditolak.
 
 ```sh
-python -m pip install -e ".[dev]" playwright==1.56.0
-python -m playwright install chromium
-python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
+uv sync --locked --python 3.11 --group browser
+uv run --locked --group browser python -m playwright install chromium
+uv run --locked --group browser python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
 ```
 
 Di runner Linux yang belum punya paket sistem Chromium, instal via
-`python -m playwright install --with-deps chromium`. Pemasangan tool dan
+`uv run --locked --group browser python -m playwright install --with-deps chromium`. Pemasangan tool dan
 langkah **build preview** memakai registry dependensi; fitur yang diuji tidak
 mengakses provider atau jaringan luar. Browser membuka aset melalui
 loopback saja. Tidak perlu credential provider atau akun Mandor.
@@ -23,7 +23,7 @@ loopback saja. Tidak perlu credential provider atau akun Mandor.
 Pilihan contoh untuk tes yang tidak memerlukan browser:
 
 ```sh
-python tools/run_owner_feature_tests.py --feature queue --feature quota --report ../mandor-queue-quota.json
+uv run --locked python tools/run_owner_feature_tests.py --feature queue --feature quota --report ../mandor-queue-quota.json
 ```
 
 Tanpa `--feature`, seluruh grup fixture terdaftar dijalankan. Tulis ke nama
@@ -83,7 +83,7 @@ Grup `queue` menjalankan satu tes bernama
 setelah setup Python, jalankan:
 
 ```sh
-python -m mandor_lab.sqlite_contention --ci
+uv run --locked python -m mandor_lab.sqlite_contention --ci
 ```
 
 [Lihat panduan driver #139](../operations/sqlite-concurrent-writers.md) dan

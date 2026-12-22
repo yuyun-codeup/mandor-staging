@@ -24,7 +24,7 @@ tersedia, ikuti langkah build lokal di panduan.
 Linux/macOS dan pilihan uji per fitur. Setelah setup, dari checkout bersih:
 
 ```sh
-python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
+uv run --locked --group browser python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
 ```
 
 Workflow [Owner feature test pack](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-feature-pack.yml)
@@ -49,12 +49,12 @@ Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
 
 ## Development
 
-Dengan Python 3.11+:
+Dari root checkout, gunakan Python 3.11 dan versi uv yang dipin di `pyproject.toml`:
 
 ```sh
-python -m pip install -e ".[dev]"
-python -m pytest
-ruff check .
+uv sync --locked --python 3.11
+uv run --locked python -m pytest
+uv run --locked ruff check .
 ```
 
 Tes inti menggunakan fixture tanpa akun provider atau kredensial. Instalasi

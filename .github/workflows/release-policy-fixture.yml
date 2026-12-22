@@ -14,6 +14,8 @@ on:
       - "tests/test_release_evidence.py"
       - ".github/workflows/release-policy-fixture.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
   push:
     branches: ["main"]
     paths:
@@ -27,6 +29,8 @@ on:
       - "tests/test_release_evidence.py"
       - ".github/workflows/release-policy-fixture.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -39,11 +43,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/locked-python
         with:
-          python-version: "3.11"
-      - name: Install Mandor
-        run: python -m pip install -e ".[dev]"
+          profile: dev
       - name: Verify synthetic operator explanation and HOLD invariants
         run: python -m pytest -q tests/test_release_policy_explanation.py tests/test_release_evidence.py
       - name: Capture operator fixture response

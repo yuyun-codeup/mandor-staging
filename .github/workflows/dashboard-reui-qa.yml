@@ -13,6 +13,9 @@ on:
       - 'src/mandor_lab/application.py'
       - 'src/mandor_lab/observability/dashboard.py'
       - '.github/workflows/dashboard-reui-qa.yml'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
   pull_request:
     paths:
       - 'ui/dashboard/reui-preview/**'
@@ -23,6 +26,9 @@ on:
       - 'src/mandor_lab/application.py'
       - 'src/mandor_lab/observability/dashboard.py'
       - '.github/workflows/dashboard-reui-qa.yml'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -40,12 +46,11 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: ui/dashboard/reui-preview/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/locked-python
         with:
-          python-version: '3.11'
+          profile: browser
       - name: Generate read-only operator fixture
         run: |
-          python -m pip install -e .
           python tools/dashboard_operator_fixture.py > ui/dashboard/reui-preview/src/operator-fixture.generated.json
       - name: Build fixture component preview
         working-directory: ui/dashboard/reui-preview
@@ -55,7 +60,6 @@ jobs:
           npm run build
       - name: Install browser test tools
         run: |
-          python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Exercise built preview on loopback
         run: python tools/check_reui_preview.py --output "$RUNNER_TEMP/reui-preview"

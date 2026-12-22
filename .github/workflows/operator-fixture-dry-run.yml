@@ -11,6 +11,9 @@ on:
       - 'tools/operator_dry_run.py'
       - 'tools/sqlite_benchmark_evidence.py'
       - 'tests/test_operator_dry_run.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
   push:
     branches: [main]
     paths:
@@ -21,6 +24,9 @@ on:
       - 'tools/operator_dry_run.py'
       - 'tools/sqlite_benchmark_evidence.py'
       - 'tests/test_operator_dry_run.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -33,12 +39,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - uses: ./.github/actions/locked-python
       - name: Run disposable operator rehearsal
-        env:
-          PYTHONPATH: src
         run: |
           python tools/operator_dry_run.py \
             --commit-sha "$(git rev-parse HEAD)" \

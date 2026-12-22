@@ -1,0 +1,35 @@
+name: Set up locked Mandor Python
+description: Install the selected project and test tools from uv.lock on hosted Linux.
+inputs:
+  profile:
+    description: 'Dependency profile: runtime, dev, browser, or owner (dev and browser).'
+    required: false
+    default: runtime
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: python
+      with:
+        python-version: '3.11'
+    - name: Install the uv version pinned in pyproject.toml
+      uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      with:
+        enable-cache: false
+    - name: Install the locked profile
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        PYTHON: ${{ steps.python.outputs.python-path }}
+      run: |
+        set -euo pipefail
+        case "$PROFILE" in
+          runtime) groups=() ;;
+          dev)     groups=(--group dev) ;;
+          browser) groups=(--group browser) ;;
+          owner)   groups=(--group dev --group browser) ;;
+          *) echo "Unsupported Mandor dependency profile" >&2; exit 2 ;;
+        esac
+        uv sync --project "$GITHUB_WORKSPACE" --python "$PYTHON" --locked --no-default-groups "${groups[@]}"
+        echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=$GITHUB_WORKSPACE/.venv" >> "$GITHUB_ENV"
