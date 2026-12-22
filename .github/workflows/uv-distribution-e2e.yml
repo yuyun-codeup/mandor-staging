@@ -1,0 +1,54 @@
+name: uv distribution E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/uv-distribution-e2e.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
+      - "tools/check_uv_distribution.py"
+      - "tests/test_uv_distribution_check.py"
+      - "docs/qa/uv-distribution-e2e.md"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/uv-distribution-e2e.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
+      - "tools/check_uv_distribution.py"
+      - "tests/test_uv_distribution_check.py"
+      - "docs/qa/uv-distribution-e2e.md"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - name: Exercise locked checkout and offline wheel entry points
+        shell: bash
+        run: |
+          python tools/check_uv_distribution.py > "$RUNNER_TEMP/uv-distribution-e2e.json"
+          cat "$RUNNER_TEMP/uv-distribution-e2e.json"
+      - name: Upload verified distribution report
+        uses: actions/upload-artifact@v4
+        with:
+          name: uv-distribution-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/uv-distribution-e2e.json
+          if-no-files-found: error
+          retention-days: 7
