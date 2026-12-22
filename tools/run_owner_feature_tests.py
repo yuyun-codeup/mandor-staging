@@ -101,7 +101,21 @@ def check_junit(path: Path, feature: Feature) -> int:
         files.add(filename)
     if set(feature.files) != files or not set(feature.witnesses) <= functions:
         raise PackFailure("required_evidence_missing")
+    if feature.single_case is not None:
+        module, _ = feature.single_case
+        if {case for case in exact_names if case[0] == module} != {feature.single_case}:
+            raise PackFailure("required_single_case_not_exact")
     return len(cases)
+
+
+def _pytest_targets(feature: Feature) -> list[str]:
+    module, name = feature.single_case or ("", "")
+    if module and module not in feature.files:
+        raise PackFailure("required_suite_missing")
+    return [
+        f"tests/{file}.py::{name}" if file == module else f"tests/{file}.py"
+        for file in feature.files
+    ]
 
 
 def _env(snapshot: Path, scratch: Path) -> dict[str, str]:
@@ -199,7 +213,7 @@ def _feature(
             raise PackFailure("required_suite_missing")
         command = [
             sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--maxfail=0",
-            "--basetemp", str(local / "pytest-temp"), "--junitxml", str(report), *files,
+            "--basetemp", str(local / "pytest-temp"), "--junitxml", str(report), *_pytest_targets(feature),
         ]
         if _run(command, snapshot, env, PYTEST_TIMEOUT):
             raise PackFailure("pytest_failed_or_unavailable")

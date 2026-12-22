@@ -17,7 +17,8 @@ def test_existing_suites_and_required_witnesses_match_readme(pack):
     doc = (ROOT / "docs/qa/owner-feature-pack.md").read_text(encoding="utf-8")
     for name, feature in pack.FEATURES.items():
         assert f"`{name}`" in doc
-        for filename, witness in feature.witnesses:
+        narrow = (feature.single_case,) if feature.single_case is not None else ()
+        for filename, witness in (*feature.witnesses, *narrow):
             assert filename in feature.files
             text = (ROOT / "tests" / f"{filename}.py").read_text(encoding="utf-8")
             assert f"def {witness}(" in text
@@ -105,3 +106,31 @@ def test_git_environment_cannot_redirect_sha_or_archive(pack, tmp_path, monkeypa
     assert not pack._git(chosen, "status", "--porcelain")
     snapshot = pack._snapshot(chosen, pinned, scratch)
     assert (snapshot / "identity.txt").read_text(encoding="utf-8") == "chosen"
+
+
+def test_queue_selects_only_one_named_concurrent_driver_witness(pack):
+    feature = pack.FEATURES["queue"]
+    assert len(pack.FEATURES) == 13 and 139 in feature.issues
+    assert feature.single_case == (
+        "test_sqlite_contention_driver", "test_short_ci_entrypoint_reports_real_separate_writers_and_recovery",
+    )
+    targets = pack._pytest_targets(feature)
+    assert "tests/test_dispatch_queue.py" in targets
+    assert [path for path in targets if "test_sqlite_contention_driver" in path] == [
+        "tests/test_sqlite_contention_driver.py::test_short_ci_entrypoint_reports_real_separate_writers_and_recovery"
+    ]
+
+
+def test_junit_rejects_missing_or_expanded_single_case(pack, tmp_path):
+    feature = pack.Feature((139,), ("test_example",), (), single_case=("test_example", "test_required"))
+    path = tmp_path / "report.xml"
+
+    def evidence(*names):
+        entries = "".join(f'<testcase classname="test_example" name="{name}"/>' for name in names)
+        path.write_text(f"<testsuite>{entries}</testsuite>", encoding="utf-8")
+        return pack.check_junit(path, feature)
+
+    assert evidence("test_required") == 1
+    for names in (("test_else",), ("test_required", "test_else"), ("test_required[extra]",)):
+        with pytest.raises(pack.PackFailure, match="required_single_case_not_exact"):
+            evidence(*names)

@@ -9,6 +9,7 @@ class Feature:
     files: tuple[str, ...]
     witnesses: tuple[tuple[str, str], ...]
     preview: bool = False
+    single_case: tuple[str, str] | None = None
 
 
 FEATURES = {
@@ -24,10 +25,12 @@ FEATURES = {
          ("test_owner_e2e", "test_review_evidence_failures_do_not_call_fake_publisher")),
     ),
     "queue": Feature(
-        (5, 34, 75, 102, 121), ("test_dispatch_queue", "test_scheduler_recovery", "test_benchmark_evidence"),
+        (5, 34, 75, 102, 121, 139),
+        ("test_dispatch_queue", "test_scheduler_recovery", "test_benchmark_evidence", "test_sqlite_contention_driver"),
         (("test_dispatch_queue", "test_job_fence_rollover_between_prepare_and_dispatch_never_launches"),
          ("test_dispatch_queue", "test_reclaimed_unknown_dispatch_observes_only_even_when_result_missing"),
          ("test_benchmark_evidence", "test_fixture_evidence_entrypoint")),
+        single_case=("test_sqlite_contention_driver", "test_short_ci_entrypoint_reports_real_separate_writers_and_recovery"),
     ),
     "quota": Feature(
         (28, 120), ("test_durable_project_quota", "test_project_quota_audit_boundary"),

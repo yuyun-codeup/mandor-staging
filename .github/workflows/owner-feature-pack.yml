@@ -54,9 +54,9 @@ jobs:
           test -z "$(git status --porcelain)"
           python tools/run_owner_feature_tests.py --report "$RUNNER_TEMP/mandor-feature-report.json"
           test -z "$(git status --porcelain)"
-      - name: Verify selective run does not present a full pack pass
+      - name: Verify queue subset includes the bounded witness without a full pack pass
         run: |
-          python tools/run_owner_feature_tests.py --feature config-restart --report "$RUNNER_TEMP/mandor-feature-selection.json"
+          python tools/run_owner_feature_tests.py --feature queue --report "$RUNNER_TEMP/mandor-feature-selection.json"
           python - <<'PY'
           import json
           import os
@@ -68,9 +68,15 @@ jobs:
           assert full["source_sha"] == selected["source_sha"]
           assert full["run_id"] != selected["run_id"]
           assert selected["selected_checks_passed"] and not selected["implemented_fixture_pack_complete"]
-          assert selected["summary"]["passed"] == 1 and selected["summary"]["skipped"] > 0
-          assert selected["summary"]["failed"] == 0 and selected["release_decision"] == "HOLD"
-          assert not selected["publish_authorized"] and not selected["merge_authorized"]
+          assert full["summary"] == {"passed": 13, "failed": 0, "skipped": 0}
+          assert full["implemented_fixture_pack_complete"]
+          assert selected["summary"] == {"passed": 1, "failed": 0, "skipped": 12}
+          full_queue = next(item for item in full["results"] if item["feature"] == "queue")
+          assert [item for item in selected["results"] if item["status"] == "passed"] == [full_queue]
+          assert 139 in full_queue["issues"]
+          for report in (full, selected):
+              assert report["release_decision"] == "HOLD"
+              assert not report["publish_authorized"] and not report["merge_authorized"]
           PY
       - name: Attach bounded summary and exact fixture scope
         if: always()

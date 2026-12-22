@@ -73,6 +73,8 @@ go/no-go sign-off.
 
 ## Runbook rehearsal staging yang aman
 
+Sebelum memilih target dan jendela, lihat [kartu keputusan operator](../operations/operator-rehearsal-decision-card.md) untuk membedakan rehearsal, izin sandbox, dan keputusan rilis. Kartu tidak memberi izin menjalankan salah satunya.
+
 1. **Freeze dan identifikasi.** Catat commit SHA, config revision, schema
    version, operator, environment identifier, dan alasan rehearsal. Pastikan
    provider nyata, public publish, autonomous merge, dan live credential route
