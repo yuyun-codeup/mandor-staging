@@ -1,7 +1,7 @@
 # Kartu keputusan operator Mandor
 
 **HOLD.** Ini daftar keputusan, bukan perintah, bukti, atau persetujuan.
-Tes owner dan driver #139 hanya fixture lokal.
+Tes owner, driver #139, dan [preflight observasi #147](operator-observed-preflight.md) hanya untuk target lokal disposable. Preflight tetap HOLD dan tidak menggantikan penunjukan target staging yang berwenang.
 
 | Gerbang | Yang sudah ditetapkan dalam panduan | Keputusan yang tetap diperlukan |
 | --- | --- | --- |

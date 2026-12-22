@@ -1,0 +1,61 @@
+name: Observed operator preflight
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor_lab/operator_preflight.py"
+      - "src/mandor_lab/config*.py"
+      - "src/mandor_lab/storage/**"
+      - "tests/test_operator_observed_preflight.py"
+      - "docs/operations/operator-observed-preflight.md"
+      - ".github/workflows/operator-observed-preflight.yml"
+      - "pyproject.toml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor_lab/operator_preflight.py"
+      - "src/mandor_lab/config*.py"
+      - "src/mandor_lab/storage/**"
+      - "tests/test_operator_observed_preflight.py"
+      - "docs/operations/operator-observed-preflight.md"
+      - ".github/workflows/operator-observed-preflight.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  observed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Mandor
+        run: python -m pip install -e .
+      - name: Observe disposable checkout targets
+        run: |
+          python -m mandor_lab.operator_preflight > operator-observed-healthy.json
+          for scenario in missing-target missing-project missing-config malformed-target malformed-config unsupported-schema broken-graph foreign-scope; do
+            if python -m mandor_lab.operator_preflight --case "$scenario" > "operator-observed-$scenario.json"; then
+              exit 1
+            else
+              test "$?" -eq 1
+              test -s "operator-observed-$scenario.json"
+            fi
+          done
+          cat operator-observed-*.json
+          git rev-parse HEAD > operator-observed-checkout.txt
+      - name: Store observed aggregates and checkout SHA
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-observed-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            operator-observed-*.json
+            operator-observed-checkout.txt
+          retention-days: 14
