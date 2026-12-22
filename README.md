@@ -60,6 +60,9 @@ adaptor bawaan menggunakan `uv run --locked mandor plugins` atau wheel lokal via
 tanpa desktop. Lihat [integrasi Orca baca-saja](docs/integrations/orca.md) untuk
 mengikat proyek, mengimpor snapshot worktree, dan memeriksa batas uji runtime.
 
+[Workflow Specify/Spec Kit](docs/specify-workflows.md): impor definisi lokal, lihat setiap
+langkah, dan uji pause/resume tanpa menjalankan agen atau memerlukan provider.
+
 ## Development
 
 Dari root checkout, gunakan Python 3.11 dan versi uv yang dipin di `pyproject.toml`:

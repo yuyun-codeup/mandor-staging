@@ -42,9 +42,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
+    from mandor.specify import cli as specify
 
     orca.add_parser(commands)
     plugins.add_parser(commands)
+    specify.add_parser(commands)
     args = parser.parse_args(argv)
 
     if args.version:
@@ -63,5 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return orca.run(args)
     if args.command == "plugins":
         return plugins.run(args)
+    if args.command == "specify":
+        return specify.run(args)
     parser.print_help()
     return 0
