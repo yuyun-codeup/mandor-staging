@@ -74,8 +74,11 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
             service_workers="block",
         )
         errors = []
+        held = []
+        hold_first = width == 1366
 
         def guard(route):
+            nonlocal hold_first
             req = route.request
             u = urlsplit(req.url)
             if (
@@ -86,13 +89,24 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
             ):
                 errors.append("Unexpected origin, method or resource")
                 route.abort()
+            elif hold_first and u.path == "/api/v1/overview":
+                hold_first = False
+                held.append(route)
             else:
                 route.continue_()
 
         ctx.route("**/*", guard)
         page = ctx.new_page()
         page.on("pageerror", lambda _: errors.append("Browser script error"))
-        page.goto(url)
+        if width == 1366:
+            with page.expect_request(lambda req: req.url == origin + "/api/v1/overview"):
+                page.goto(url, wait_until="domcontentloaded")
+            expect(page.get_by_text("Reading local records", exact=True)).to_be_visible()
+            assert len(held) == 1
+            held.pop().continue_()
+            checks.append("real query loading state")
+        else:
+            page.goto(url)
         expect(page.get_by_role("heading", name="Local SQLite")).to_be_visible()
         assert "#" not in page.url
         nav = page.get_by_role("navigation", name="Workspace navigation")
@@ -151,6 +165,19 @@ def run_case(browser, db, width, height, role, name, output, shots, checks):
             expect(page.get_by_text("No matching records")).to_be_visible()
             go("Access & capabilities")
             expect(page.get_by_text("Not connected.", exact=False)).to_be_visible()
+            # Deliberately remove the CLOSED disposable source while it has no
+            # reader. A retry must fail closed, not substitute fixture/cache data.
+            parked = db.with_suffix(".parked")
+            db.rename(parked)
+            try:
+                page.get_by_role("button", name="Refresh", exact=False).click()
+                expect(page.get_by_text("Source unavailable", exact=True)).to_be_visible()
+                expect(page.get_by_text("Read, never operate", exact=True)).to_have_count(0)
+            finally:
+                parked.rename(db)
+            page.get_by_role("button", name="Retry read").click()
+            expect(page.get_by_text("Read, never operate", exact=True)).to_be_visible()
+            checks.append("missing source/hold/restore")
             # Freeze clock in this tab only, not SQLite timestamps or backend observations.
             page.clock.install()
             page.clock.fast_forward(70_000)

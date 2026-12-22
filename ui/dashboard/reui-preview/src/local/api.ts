@@ -47,7 +47,7 @@ export type Overview = {
   plugins: {
     state: "not_attached" | "unavailable" | "connected";
     items: {
-      name: "orca" | "specify" | "other";
+      name: "fake-tracker" | "orca" | "specify" | "other";
       enabled: boolean;
       revision: number;
     }[];
@@ -142,7 +142,7 @@ export function overview(v: unknown): Overview {
     !plug.items.every(
       (i) =>
         object(i) &&
-        ["orca", "specify", "other"].includes(String(i.name)) &&
+        ["fake-tracker", "orca", "specify", "other"].includes(String(i.name)) &&
         typeof i.enabled === "boolean" &&
         Number.isSafeInteger(i.revision),
     )

@@ -48,7 +48,9 @@ class Attachments:
                     name = d.get("id")
                     items.append(
                         {
-                            "name": name if name in ("orca", "specify") else "other",
+                            "name": name
+                            if name in ("fake-tracker", "orca", "specify")
+                            else "other",
                             "enabled": d["enabled"],
                             "revision": d["revision"],
                         }

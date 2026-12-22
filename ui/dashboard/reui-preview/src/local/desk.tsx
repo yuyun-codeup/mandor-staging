@@ -19,7 +19,7 @@ import {
 import "./desk.css";
 
 const human = (s: string) =>
-  s.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase());
+  s.replaceAll("_", " ").replaceAll("-", " ").replace(/^./, (x) => x.toUpperCase());
 const when = (s: string) =>
   new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
