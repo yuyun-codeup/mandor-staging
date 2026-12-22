@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 KEYBOARD_VIEWPORT = (320, 800)
 PREVIEW_URL = "http://127.0.0.1:8765/"
 PREVIEW_GUIDE = "https://github.com/yuyun-codeup/mandor-staging/blob/main/docs/owner-preview.md"
+CI_WORKFLOW = "https://github.com/yuyun-codeup/mandor-staging/actions/workflows/dashboard-reui-qa.yml"
 SHOTS = (
     ("01-ready-overview.png", "Ready overview", "Overview", "ready", "project_admin"),
     ("02-recovery-detail.png", "Recovery detail / stale lease", "Task and run detail", "incident", "project_admin"),
@@ -98,7 +99,12 @@ def _safe_dom(page):
 
 
 def _capture(page, output, index):
-    filename, label, _view, _state, _role = SHOTS[index]
+    filename, label, view, state, role = SHOTS[index]
+    expect(page.get_by_role("combobox", name="View state")).to_have_value(state)
+    expect(page.get_by_role("combobox", name="Fixture role")).to_have_value(role)
+    nav = page.get_by_role("navigation", name="Operator views")
+    expect(nav.get_by_role("button", name=view, exact=True)).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("region", name=view, exact=True)).to_be_visible()
     _reflow(page, label)
     _safe_dom(page)
     page.screenshot(path=output / filename, full_page=True)
@@ -230,6 +236,7 @@ def write_keyboard_index(output: Path, sha: str, browser: str) -> None:
         "matrix_manifest": "../manifest.json",
         "preview_url_after_local_launcher": PREVIEW_URL,
         "preview_guide": PREVIEW_GUIDE,
+        "ci_artifact_workflow": CI_WORKFLOW,
         "screenshots": [
             {"file": f, "label": label, "view": view, "state": state, "role_fixture": role}
             for f, label, view, state, role in SHOTS
@@ -244,6 +251,7 @@ def write_keyboard_index(output: Path, sha: str, browser: str) -> None:
         "",
         f"Open [the loopback preview]({PREVIEW_URL}) after starting the launcher in the [owner guide]({PREVIEW_GUIDE}).",
         "See the [main 96-shot manifest](../manifest.json) and the [machine-readable index](index.json).",
+        f"Find the matching CI artifact in a run of [ReUI component preview QA]({CI_WORKFLOW}).",
         "",
         "| Screenshot | View | Fixture state | Fixture role |",
         "| --- | --- | --- | --- |",
