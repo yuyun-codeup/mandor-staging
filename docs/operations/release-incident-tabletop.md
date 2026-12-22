@@ -8,7 +8,7 @@ Dari root checkout bersih:
 
 ```sh
 python -m pip install -e '.[dev]'
-python -m mandor_lab.incident_tabletop < docs/operations/release-fixture/sample.json
+python -m mandor.incident_tabletop < docs/operations/release-fixture/sample.json
 pytest tests/test_incident_tabletop.py tests/test_release_evidence.py
 ```
 

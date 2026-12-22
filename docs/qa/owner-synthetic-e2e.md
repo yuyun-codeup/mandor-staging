@@ -3,7 +3,7 @@
 Dari checkout Mandor yang sudah diinstal (`python -m pip install -e .`), jalankan satu perintah:
 
 ```sh
-python -m mandor_lab.owner_e2e
+python -m mandor.owner_e2e
 ```
 
 Program ini menggunakan adapter fake Mandor langsung dalam proses lokal, bukan mengoperasikan CLI provider, akun, repo Git, atau staging. Tidak menerima parameter, path eksternal, perintah worker, atau kredensial. Setiap skenario membuat direktori temporer miliknya sendiri; graf recovery memakai SQLite memori dan skenario restart memakai SQLite serta artefak sintetis dalam direktori itu. Database dan artefak ditutup dan dibuang setelah tes. Publish hanya memindahkan pointer `LocalScm` di memori **setelah** approval fixture, gate, reviewed head, dan digest artefak terikat pada record proyek yang sama dan bytes artefak terverifikasi. Ini perakitan fixture, bukan jalur publish aplikasi atau format approval kanonis. Ini tidak memberi otorisasi publish/merge/deploy.

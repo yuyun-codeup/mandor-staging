@@ -5,8 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/sqlite-fixture-evidence.yml'
-      - 'src/mandor_lab/benchmarks.py'
-      - 'src/mandor_lab/fixture_window_signals.py'
+      - 'src/mandor/benchmarks.py'
+      - 'src/mandor/fixture_window_signals.py'
       - 'tools/fixtures/sqlite-windows.v1.json'
       - 'tests/test_fixture_window_signals.py'
       - 'tools/sqlite_benchmark_evidence.py'

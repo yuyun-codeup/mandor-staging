@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "src/mandor_lab/**"
+      - "src/mandor/**"
       - "tests/test_object_review_evidence.py"
       - "docs/qa/object-review-evidence.md"
       - ".github/workflows/object-review-evidence.yml"
@@ -14,7 +14,7 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "src/mandor_lab/**"
+      - "src/mandor/**"
       - "tests/test_object_review_evidence.py"
       - "docs/qa/object-review-evidence.md"
       - ".github/workflows/object-review-evidence.yml"
@@ -35,4 +35,4 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/locked-python
       - name: Verify scoped object review evidence
-        run: python -m mandor_lab.artifacts.review_rehearsal
+        run: python -m mandor.artifacts.review_rehearsal

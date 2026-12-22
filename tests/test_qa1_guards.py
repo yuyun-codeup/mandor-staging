@@ -10,7 +10,7 @@ import pytest
 
 @pytest.mark.parametrize("package", ["domain", "storage"])
 def test_core_import_boundary_has_no_provider_or_transport_sdk(package: str) -> None:
-    root = Path(__file__).parents[1] / "src" / "mandor_lab" / package
+    root = Path(__file__).parents[1] / "src" / "mandor" / package
     forbidden = (
         "boto3",
         "github",

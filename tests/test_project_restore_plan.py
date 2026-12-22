@@ -3,12 +3,12 @@ from sqlite3 import connect
 
 import pytest
 
-from mandor_lab.storage.project_restore_plan import (
+from mandor.storage.project_restore_plan import (
     ProjectRestoreInventory,
     RestorePlanError,
     plan_fixture_project_restore,
 )
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.storage.sqlite import SQLiteStore
 
 
 @pytest.fixture

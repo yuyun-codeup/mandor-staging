@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.github.wakeup import (
+from mandor.github.wakeup import (
     HmacEnvelopeSigner,
     WakeupConflict,
     WakeupEnvelope,

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.readiness import ReadinessInput, SecretReference
-from mandor_lab.storage import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.readiness import ReadinessInput, SecretReference
+from mandor.storage import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 
 def _evidence(project_id: str = "project-1") -> ReadinessInput:

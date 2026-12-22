@@ -9,15 +9,15 @@ from threading import Barrier
 
 import pytest
 
-from mandor_lab import config_rehearsal as fixture
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.config import ConfigRegistry, ConfigValidationError
-from mandor_lab.config_sqlite import SQLiteConfigRegistry
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.observability import AuditLog
-from mandor_lab.storage import sqlite as sqlite_storage
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor import config_rehearsal as fixture
+from mandor.application import ApplicationBoundary
+from mandor.config import ConfigRegistry, ConfigValidationError
+from mandor.config_sqlite import SQLiteConfigRegistry
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.observability import AuditLog
+from mandor.storage import sqlite as sqlite_storage
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 PROJECT = "fixture-alpha"
 OTHER = "fixture-beta"
@@ -342,7 +342,7 @@ def test_memory_injection_and_owner_cli():
         assert app.config_registry is memory
         _create(memory, "rev-1", 1)
         assert not SQLiteConfigRegistry(store).list_revisions(PROJECT)
-    cmd = [sys.executable, "-m", "mandor_lab.config_rehearsal"]
+    cmd = [sys.executable, "-m", "mandor.config_rehearsal"]
     run = subprocess.run(cmd, capture_output=True, check=False, timeout=10)
     assert run.returncode == 0 and not run.stderr
     assert json.loads(run.stdout) == {

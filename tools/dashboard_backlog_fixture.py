@@ -2,9 +2,9 @@
 
 import json
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 PROJECT = "preview-local"
 MAX_JOBS = 16

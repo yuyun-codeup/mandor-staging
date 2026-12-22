@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 
-from mandor_lab import owner_e2e
+from mandor import owner_e2e
 
 _CASES = (
     "owner_task_to_reviewed_publish",
@@ -16,7 +16,7 @@ _CASES = (
 
 def test_owner_entrypoint_runs_every_case():
     run = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.owner_e2e"], capture_output=True, text=True, check=True
+        [sys.executable, "-m", "mandor.owner_e2e"], capture_output=True, text=True, check=True
     )
     assert not run.stderr
     assert json.loads(run.stdout) == {
@@ -79,7 +79,7 @@ def test_unexpected_publish_acceptance_fails_the_denial_case(monkeypatch):
 
 def test_cli_rejects_arguments_without_echoing_them():
     run = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.owner_e2e", "private-fixture-example"],
+        [sys.executable, "-m", "mandor.owner_e2e", "private-fixture-example"],
         capture_output=True, text=True, check=False,
     )
     assert run.returncode == 2

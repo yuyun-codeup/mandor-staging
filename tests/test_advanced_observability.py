@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from mandor_lab.observability.metrics import ObservabilityMetrics
-from mandor_lab.observability.projection import ProjectionConsumer, ProjectionEvent
-from mandor_lab.observability.traces import StructuredTraceLog
+from mandor.observability.metrics import ObservabilityMetrics
+from mandor.observability.projection import ProjectionConsumer, ProjectionEvent
+from mandor.observability.traces import StructuredTraceLog
 
 
 class Unserializable:

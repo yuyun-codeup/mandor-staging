@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mandor_lab import cli
+from mandor import cli
 
 
 def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -30,8 +30,8 @@ def test_import_does_not_parse_argv_or_load_fixture(tmp_path: Path) -> None:
     probe = _run(
         tmp_path, "-c",
         "import sys; sys.argv = ['mandor', 'invalid']; "
-        "import mandor_lab.cli, mandor_lab.__main__; "
-        "assert 'mandor_lab.config_rehearsal' not in sys.modules",
+        "import mandor.cli, mandor.__main__; "
+        "assert 'mandor.config_rehearsal' not in sys.modules",
     )
     assert (probe.returncode, probe.stdout, probe.stderr) == (0, "", "")
     assert list(tmp_path.iterdir()) == []
@@ -39,12 +39,12 @@ def test_import_does_not_parse_argv_or_load_fixture(tmp_path: Path) -> None:
 
 def test_help_and_version_use_only_installed_metadata(tmp_path: Path) -> None:
     for args in ([], ["--help"], ["smoke", "--help"]):
-        result = _run(tmp_path, "-m", "mandor_lab", *args)
+        result = _run(tmp_path, "-m", "mandor", *args)
         assert result.returncode == 0, result.stderr
         assert "smoke" in result.stdout and not result.stderr
-    result = _run(tmp_path, "-m", "mandor_lab", "--version")
+    result = _run(tmp_path, "-m", "mandor", "--version")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == f"mandor {metadata.version('mandor-lab')}"
+    assert result.stdout.strip() == f"mandor {metadata.version('mandor')}"
     assert not result.stderr
 
 
@@ -55,7 +55,7 @@ def test_help_and_version_use_only_installed_metadata(tmp_path: Path) -> None:
     ["--version", "smoke"],
 ])
 def test_invalid_arguments_have_a_stable_exit_without_echo(tmp_path: Path, args: list[str]) -> None:
-    result = _run(tmp_path, "-m", "mandor_lab", *args)
+    result = _run(tmp_path, "-m", "mandor", *args)
     assert result.returncode == 2 and not result.stdout
     assert "invalid arguments" in result.stderr
     assert "unrecognized-fixture-argument" not in result.stderr
@@ -63,8 +63,8 @@ def test_invalid_arguments_have_a_stable_exit_without_echo(tmp_path: Path, args:
 
 
 def test_smoke_delegates_to_the_existing_disposable_rehearsal(tmp_path: Path) -> None:
-    smoke = _run(tmp_path, "-m", "mandor_lab", "smoke")
-    legacy = _run(tmp_path, "-m", "mandor_lab.config_rehearsal")
+    smoke = _run(tmp_path, "-m", "mandor", "smoke")
+    legacy = _run(tmp_path, "-m", "mandor.config_rehearsal")
     assert smoke.returncode == 0, smoke.stderr
     assert legacy.returncode == 0, legacy.stderr
     assert not smoke.stderr and not legacy.stderr
@@ -80,7 +80,7 @@ def test_smoke_delegates_to_the_existing_disposable_rehearsal(tmp_path: Path) ->
 def test_fixture_failure_has_no_partial_report_or_raw_diagnostic(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from mandor_lab import config_rehearsal
+    from mandor import config_rehearsal
 
     def fail() -> dict:
         raise RuntimeError("private diagnostic marker")
@@ -99,7 +99,7 @@ def test_version_error_has_no_fallback_or_raw_diagnostic(
         raise metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(cli.metadata, "version", missing)
-    monkeypatch.setitem(sys.modules, "mandor_lab.config_rehearsal", None)
+    monkeypatch.setitem(sys.modules, "mandor.config_rehearsal", None)
     assert cli.main(["--version"]) == 1
     captured = capsys.readouterr()
     assert not captured.out

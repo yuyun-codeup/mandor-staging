@@ -4,7 +4,7 @@
 
 ```sh
 python -m pip install -e '.[dev]'
-python -m mandor_lab.topology_rehearsal
+python -m mandor.topology_rehearsal
 pytest tests/test_topology_rehearsal.py tests/test_repo_topology.py tests/test_config_topology.py
 ```
 

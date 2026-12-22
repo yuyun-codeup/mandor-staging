@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from mandor_lab import sqlite_contention as driver
+from mandor import sqlite_contention as driver
 
 
 def test_short_ci_entrypoint_reports_real_separate_writers_and_recovery():
     result = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.sqlite_contention", "--ci"],
+        [sys.executable, "-m", "mandor.sqlite_contention", "--ci"],
         capture_output=True, text=True, check=True,
     )
     assert result.stderr == ""
@@ -82,7 +82,7 @@ def test_external_database_option_is_denied_before_opening(tmp_path):
     path = tmp_path / "external-sentinel.sqlite"
     path.write_bytes(b"untouched file provided by the caller")
     result = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.sqlite_contention", "--database", str(path)],
+        [sys.executable, "-m", "mandor.sqlite_contention", "--database", str(path)],
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 2 and not result.stdout

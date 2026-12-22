@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mandor_lab.adapters import LocalScm
-from mandor_lab.artifacts import LocalArtifactStore
-from mandor_lab.scheduler import Scheduler
-from mandor_lab.storage import SQLiteStore
+from mandor.adapters import LocalScm
+from mandor.artifacts import LocalArtifactStore
+from mandor.scheduler import Scheduler
+from mandor.storage import SQLiteStore
 
 
 def _artifact_path(root: Path, digest: str) -> Path:

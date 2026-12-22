@@ -10,3 +10,6 @@ build/
 *.egg-info/
 mandor.db
 artifacts/
+
+# This is a runtime package, not an output directory.
+!/src/mandor/artifacts/

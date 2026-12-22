@@ -2,11 +2,11 @@ import json
 import runpy
 from pathlib import Path
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.observability.dashboard import _lease_status
-from mandor_lab.project_access import Role
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.observability.dashboard import _lease_status
+from mandor.project_access import Role
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 FIXTURE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/dashboard_operator_fixture.py"))
 

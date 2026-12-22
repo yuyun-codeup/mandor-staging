@@ -5,10 +5,10 @@ from copy import deepcopy
 
 import pytest
 
-from mandor_lab.storage import project_restore as rehearsal
-from mandor_lab.storage.project_restore import export_fixture_graph, restore_fixture_graph
-from mandor_lab.storage.project_restore_plan import RestorePlanError
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.storage import project_restore as rehearsal
+from mandor.storage.project_restore import export_fixture_graph, restore_fixture_graph
+from mandor.storage.project_restore_plan import RestorePlanError
+from mandor.storage.sqlite import SQLiteStore
 
 PROJECT = "fixture-project-1"
 OTHER = "fixture-project-2"
@@ -123,7 +123,7 @@ def test_empty_graph_and_file_source_boundary(tmp_path):
 
 def test_cli_fixture_entrypoint_outputs_aggregate_evidence_only():
     run = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.storage.project_restore"],
+        [sys.executable, "-m", "mandor.storage.project_restore"],
         capture_output=True, text=True, check=True,
     )
     assert json.loads(run.stdout) == {

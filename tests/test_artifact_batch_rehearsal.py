@@ -6,9 +6,9 @@ import sys
 
 import pytest
 
-from mandor_lab.artifacts.batch_rehearsal import BatchManifestError, migrate_batch, restore_batch
-from mandor_lab.artifacts.local import LocalArtifactStore
-from mandor_lab.object_storage import ArtifactNotFound, FakeObjectStorage
+from mandor.artifacts.batch_rehearsal import BatchManifestError, migrate_batch, restore_batch
+from mandor.artifacts.local import LocalArtifactStore
+from mandor.object_storage import ArtifactNotFound, FakeObjectStorage
 
 PROJECT = "fixture-project-1"
 OTHER = "fixture-project-2"
@@ -50,7 +50,7 @@ def _counts(report, **expected):
 
 
 def test_cli_uses_installed_entry_point_without_paths():
-    cmd = [sys.executable, "-m", "mandor_lab.artifacts.batch_rehearsal"]
+    cmd = [sys.executable, "-m", "mandor.artifacts.batch_rehearsal"]
     result = subprocess.run(cmd, capture_output=True, check=False, timeout=10)
     assert result.returncode == 0
     assert not result.stderr

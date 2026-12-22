@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/operator-fixture-dry-run.yml'
       - 'docs/operations/release-fixture/sample.json'
-      - 'src/mandor_lab/**'
+      - 'src/mandor/**'
       - 'tools/fixtures/sqlite-windows.v1.json'
       - 'tools/operator_dry_run.py'
       - 'tools/sqlite_benchmark_evidence.py'
@@ -19,7 +19,7 @@ on:
     paths:
       - '.github/workflows/operator-fixture-dry-run.yml'
       - 'docs/operations/release-fixture/sample.json'
-      - 'src/mandor_lab/**'
+      - 'src/mandor/**'
       - 'tools/fixtures/sqlite-windows.v1.json'
       - 'tools/operator_dry_run.py'
       - 'tools/sqlite_benchmark_evidence.py'

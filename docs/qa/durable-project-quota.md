@@ -3,7 +3,7 @@
 Setelah memasang checkout Mandor (`python -m pip install -e .`), jalankan:
 
 ```sh
-python -m mandor_lab.quota_rehearsal
+python -m mandor.quota_rehearsal
 ```
 
 Perintah ini tidak menerima argumen atau path eksternal. Ia membuat SQLite temp baru, memakai dua proyek dan principal sintetis, menutup/membuka database, lalu menghapus fixture. Bukti JSON berlabel `synthetic-only`: policy dan penggunaan bertahan, retry tidak menambah pemakaian, batas dan akses antarproyek ditolak, serta sisa concurrency A/B masing-masing 0/5. Kegagalan mengembalikan exit 1 dengan kode tetap tanpa isi exception.

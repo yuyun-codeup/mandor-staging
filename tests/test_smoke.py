@@ -1,4 +1,4 @@
-from mandor_lab import __version__
+from mandor import __version__
 
 
 def test_package_bootstrap() -> None:

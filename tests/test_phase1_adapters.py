@@ -6,7 +6,7 @@ import hashlib
 
 import pytest
 
-from mandor_lab.adapters import (
+from mandor.adapters import (
     FakeNotifier,
     FakePublisher,
     FakeRunner,
@@ -16,10 +16,10 @@ from mandor_lab.adapters import (
     PublishRequest,
     RunnerRequest,
 )
-from mandor_lab.artifacts import LocalArtifactStore
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.observability import AuditLog, OutboxConsumer, OutboxEvent, TransactionalOutbox
-from mandor_lab.storage import SQLiteStore
+from mandor.artifacts import LocalArtifactStore
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.observability import AuditLog, OutboxConsumer, OutboxEvent, TransactionalOutbox
+from mandor.storage import SQLiteStore
 
 
 def test_empty_database_task_to_local_publish(tmp_path) -> None:

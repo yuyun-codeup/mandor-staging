@@ -98,7 +98,7 @@ wheels = [
 ]
 
 [[package]]
-name = "mandor-lab"
+name = "mandor"
 version = "0.1.0"
 source = { editable = "." }
 
@@ -113,7 +113,7 @@ browser = [
     { name = "playwright" },
 ]
 dev = [
-    { name = "mandor-lab", extra = ["dev"] },
+    { name = "mandor", extra = ["dev"] },
 ]
 
 [package.metadata]
@@ -125,7 +125,7 @@ provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
 browser = [{ name = "playwright", specifier = "==1.56.0" }]
-dev = [{ name = "mandor-lab", extras = ["dev"] }]
+dev = [{ name = "mandor", extras = ["dev"] }]
 
 [[package]]
 name = "packaging"

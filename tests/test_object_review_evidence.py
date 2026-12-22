@@ -5,15 +5,15 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab.adapters import FakePublisher, LocalScm
-from mandor_lab.artifacts.local import LocalArtifactStore
-from mandor_lab.artifacts.object_review import verify_object_review
-from mandor_lab.artifacts.rehearsal import migrate_fixture
-from mandor_lab.artifacts.review_rehearsal import _seed_review, _snapshot
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.object_storage import ArtifactStoreError, FakeObjectStorage
-from mandor_lab.owner_e2e import _REVIEWED, _publish_reviewed
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.adapters import FakePublisher, LocalScm
+from mandor.artifacts.local import LocalArtifactStore
+from mandor.artifacts.object_review import verify_object_review
+from mandor.artifacts.rehearsal import migrate_fixture
+from mandor.artifacts.review_rehearsal import _seed_review, _snapshot
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.object_storage import ArtifactStoreError, FakeObjectStorage
+from mandor.owner_e2e import _REVIEWED, _publish_reviewed
+from mandor.storage.sqlite import SQLiteStore
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def review(tmp_path):
 
 def test_owner_command_reopens_and_reports_only_structured_fixture_outcomes():
     result = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.artifacts.review_rehearsal"],
+        [sys.executable, "-m", "mandor.artifacts.review_rehearsal"],
         capture_output=True, text=True, check=True,
     )
     assert not result.stderr

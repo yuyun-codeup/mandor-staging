@@ -13,7 +13,7 @@ SAMPLE = ROOT / "docs/operations/release-fixture/sample.json"
 
 def run(raw, *args):
     completed = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.release_evidence", *args],
+        [sys.executable, "-m", "mandor.release_evidence", *args],
         input=raw,
         capture_output=True,
         check=False,

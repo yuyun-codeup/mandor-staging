@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mandor_lab.project_access import (
+from mandor.project_access import (
     AccessDeniedError,
     ProjectAccessController,
     ProjectPolicy,

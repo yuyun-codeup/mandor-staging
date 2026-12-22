@@ -2,8 +2,8 @@
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.domain.states import (
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.domain.states import (
     AttemptState,
     GateState,
     PublishState,
@@ -11,7 +11,7 @@ from mandor_lab.domain.states import (
     StepState,
     TaskState,
 )
-from mandor_lab.domain.transitions import transition
+from mandor.domain.transitions import transition
 
 
 @pytest.mark.parametrize(

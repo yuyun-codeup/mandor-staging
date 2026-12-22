@@ -7,8 +7,8 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from mandor_lab.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology
-from mandor_lab.topology_rehearsal import (
+from mandor.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology
+from mandor.topology_rehearsal import (
     Action,
     FixtureEvent,
     FixturePlan,
@@ -170,7 +170,7 @@ def test_immutable_typed_input_and_report_are_enforced():
 
 
 def test_installed_cli_rehearsal_is_repeatable_and_has_no_io_inputs():
-    cmd = [sys.executable, "-m", "mandor_lab.topology_rehearsal"]
+    cmd = [sys.executable, "-m", "mandor.topology_rehearsal"]
     once = subprocess.run(cmd, capture_output=True, check=False, timeout=10)
     twice = subprocess.run(cmd, capture_output=True, check=False, timeout=10)
     assert once.returncode == twice.returncode == 0

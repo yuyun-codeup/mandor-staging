@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import pytest
 
-from mandor_lab.adapters import (
+from mandor.adapters import (
     FakeNotifier,
     FakePublisher,
     LocalScm,
     Notification,
     PublishRequest,
 )
-from mandor_lab.artifacts import LocalArtifactStore
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.domain.states import AttemptState
-from mandor_lab.observability import AuditLog, OutboxConsumer, OutboxEvent, TransactionalOutbox
-from mandor_lab.scheduler import FakeDispatcher, LaunchStatus, Scheduler
-from mandor_lab.storage import SQLiteStore
+from mandor.artifacts import LocalArtifactStore
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.domain.states import AttemptState
+from mandor.observability import AuditLog, OutboxConsumer, OutboxEvent, TransactionalOutbox
+from mandor.scheduler import FakeDispatcher, LaunchStatus, Scheduler
+from mandor.storage import SQLiteStore
 
 
 def test_qa1_empty_database_to_fake_publish_and_restart(tmp_path) -> None:

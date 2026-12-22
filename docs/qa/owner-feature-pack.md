@@ -83,7 +83,7 @@ Grup `queue` menjalankan satu tes bernama
 setelah setup Python, jalankan:
 
 ```sh
-uv run --locked python -m mandor_lab.sqlite_contention --ci
+uv run --locked python -m mandor.sqlite_contention --ci
 ```
 
 [Lihat panduan driver #139](../operations/sqlite-concurrent-writers.md) dan

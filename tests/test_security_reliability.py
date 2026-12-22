@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.observability import AuditLog, audit_fingerprint, verify_audit_fingerprint
-from mandor_lab.observability.redaction import redact
-from mandor_lab.security import ReplayGuard, assert_secret_reference_only, ensure_contained_path
-from mandor_lab.storage import SQLiteStore
-from mandor_lab.storage.backup import backup_database, restore_database, verify_database
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.observability import AuditLog, audit_fingerprint, verify_audit_fingerprint
+from mandor.observability.redaction import redact
+from mandor.security import ReplayGuard, assert_secret_reference_only, ensure_contained_path
+from mandor.storage import SQLiteStore
+from mandor.storage.backup import backup_database, restore_database, verify_database
 
 
 def test_secret_boundary_allows_references_but_rejects_raw_material() -> None:

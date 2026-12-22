@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mandor_lab.release_policy_explanation import Reason, evaluate
+from mandor.release_policy_explanation import Reason, evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "docs/operations/release-policy-fixture/review-only.json"
@@ -159,7 +159,7 @@ def test_invalid_stdin_is_bounded_without_reflecting_input(blob):
 
 
 def test_actual_owner_entry_is_read_only_and_never_has_a_go_flag():
-    argv = [sys.executable, "-m", "mandor_lab.release_policy_explanation"]
+    argv = [sys.executable, "-m", "mandor.release_policy_explanation"]
     command = subprocess.run(argv, input=FIXTURE.read_bytes(), capture_output=True, check=True, timeout=10)
     assert not command.stderr
     assert_hold(json.loads(command.stdout), "human_review_only", review_only=True)

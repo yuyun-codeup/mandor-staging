@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.runners import (
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.runners import (
     AmbiguousLaunch,
     CallbackEvent,
     CapabilityManifest,

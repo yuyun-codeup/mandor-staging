@@ -4,7 +4,7 @@ Jalankan dari checkout bersih dengan dependensi dev terpasang:
 
 ```sh
 python -m pip install -e '.[dev]'
-python -m mandor_lab.artifacts.batch_rehearsal
+python -m mandor.artifacts.batch_rehearsal
 pytest tests/test_artifact_batch_rehearsal.py tests/test_artifact_restore_rehearsal.py
 ```
 

@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "src/mandor_lab/release_policy_explanation.py"
-      - "src/mandor_lab/release_evidence.py"
-      - "src/mandor_lab/repo_topology.py"
-      - "src/mandor_lab/project_access.py"
-      - "src/mandor_lab/github/provider.py"
+      - "src/mandor/release_policy_explanation.py"
+      - "src/mandor/release_evidence.py"
+      - "src/mandor/repo_topology.py"
+      - "src/mandor/project_access.py"
+      - "src/mandor/github/provider.py"
       - "docs/operations/release-policy-fixture/**"
       - "tests/test_release_policy_explanation.py"
       - "tests/test_release_evidence.py"
@@ -19,11 +19,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "src/mandor_lab/release_policy_explanation.py"
-      - "src/mandor_lab/release_evidence.py"
-      - "src/mandor_lab/repo_topology.py"
-      - "src/mandor_lab/project_access.py"
-      - "src/mandor_lab/github/provider.py"
+      - "src/mandor/release_policy_explanation.py"
+      - "src/mandor/release_evidence.py"
+      - "src/mandor/repo_topology.py"
+      - "src/mandor/project_access.py"
+      - "src/mandor/github/provider.py"
       - "docs/operations/release-policy-fixture/**"
       - "tests/test_release_policy_explanation.py"
       - "tests/test_release_evidence.py"
@@ -50,7 +50,7 @@ jobs:
         run: python -m pytest -q tests/test_release_policy_explanation.py tests/test_release_evidence.py
       - name: Capture operator fixture response
         run: |
-          python -m mandor_lab.release_policy_explanation \
+          python -m mandor.release_policy_explanation \
             < docs/operations/release-policy-fixture/review-only.json \
             > "$RUNNER_TEMP/release-policy-explanation.json"
           cat "$RUNNER_TEMP/release-policy-explanation.json"

@@ -6,7 +6,7 @@
 
 ```sh
 python -m pip install -e '.[dev]'
-python -m mandor_lab.config_rehearsal
+python -m mandor.config_rehearsal
 pytest tests/test_config_sqlite.py tests/test_config_topology.py tests/test_phase2_transport.py
 ```
 

@@ -7,15 +7,15 @@ import tempfile
 
 import pytest
 
-from mandor_lab import operator_preflight as preflight
-from mandor_lab.config_sqlite import SQLiteConfigRegistry
-from mandor_lab.observability import AuditLog
-from mandor_lab.storage.sqlite import MIGRATIONS, SQLiteStore
+from mandor import operator_preflight as preflight
+from mandor.config_sqlite import SQLiteConfigRegistry
+from mandor.observability import AuditLog
+from mandor.storage.sqlite import MIGRATIONS, SQLiteStore
 
 
 def _cli(*args):
     return subprocess.run(
-        [sys.executable, "-m", "mandor_lab.operator_preflight", *args],
+        [sys.executable, "-m", "mandor.operator_preflight", *args],
         capture_output=True, text=True, check=False,
     )
 

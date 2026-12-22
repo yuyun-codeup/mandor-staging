@@ -3,9 +3,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.artifacts import LocalArtifactStore
-from mandor_lab.artifacts.rehearsal import FixtureManifestEntry, migrate_fixture, rehearse_restore
-from mandor_lab.object_storage import ArtifactIntegrityError, ArtifactNotFound, FakeObjectStorage
+from mandor.artifacts import LocalArtifactStore
+from mandor.artifacts.rehearsal import FixtureManifestEntry, migrate_fixture, rehearse_restore
+from mandor.object_storage import ArtifactIntegrityError, ArtifactNotFound, FakeObjectStorage
 
 
 @pytest.fixture

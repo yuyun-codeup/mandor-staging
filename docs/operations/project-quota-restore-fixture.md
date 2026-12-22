@@ -4,7 +4,7 @@
 
 ```sh
 python -m pip install -e '.[dev]'
-python -m mandor_lab.storage.project_quota_restore
+python -m mandor.storage.project_quota_restore
 pytest tests/test_project_quota_restore.py tests/test_project_restore.py tests/test_durable_project_quota.py
 ```
 

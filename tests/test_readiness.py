@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab.readiness import (
+from mandor.readiness import (
     ReadinessEvaluator,
     ReadinessInput,
     ReadinessReason,
