@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mandor"
 version = "0.1.0"
-description = "Mandor 2 control plane foundation"
+description = "Mandor control plane foundation"
 requires-python = ">=3.11"
 dependencies = []
 

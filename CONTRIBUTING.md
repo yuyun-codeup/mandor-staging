@@ -1,4 +1,4 @@
-# Contributing to Mandor 2
+# Contributing to Mandor
 
 Repository ini mengikuti workflow pull-based dengan `main` sebagai integration
 branch. `main` bukan bukti bahwa sistem sudah production-ready.

@@ -1,4 +1,4 @@
-"""Canonical domain types for Mandor 2."""
+"""Canonical domain types for Mandor."""
 
 from .errors import DomainError, ErrorCode
 from .states import (
