@@ -41,8 +41,9 @@ bukan diuji dari wheel milik commit ini. Lihat [alat terisolasi uv](https://docs
 dan [perilaku lockfile](https://docs.astral.sh/uv/concepts/projects/sync/).
 
 **Bukti.** Buka **Actions → uv distribution E2E** pada PR/main atau tekan **Run workflow**.
-Cocokkan `source_sha`, versi Python/uv/paket, nama wheel, dan `wheel_sha256` pada artefak
-`uv-distribution-e2e-<run>-<attempt>` dengan kandidat yang ditinjau. Job menguji Python 3.11.
+Cocokkan `source_sha`, `github_run_id`/`github_run_attempt`, versi Python/uv/paket, nama wheel, dan `wheel_sha256` pada artefak
+`uv-distribution-e2e-<run>-<attempt>` dengan kandidat yang ditinjau. `locked_checkout` dan `isolated_wheel` menyimpan exit code aktual
+serta ringkasan enam field smoke yang diverifikasi, bukan stdout aplikasi mentah. Job menguji Python 3.11.
 Artefak hanya diunggah saat pemeriksaan berhasil; kesalahan ada di log job. Ini smoke distribusi
 berbasis fixture (`HOLD`, `publish_authorized=false`), bukan pengganti
 [paket uji 13 grup](owner-feature-pack.md), uji provider nyata, sign-off staging atau izin rilis.

@@ -56,7 +56,7 @@ def executable(name: str) -> str:
     return os.path.abspath(path)
 
 
-def check_smoke(output: str) -> None:
+def check_smoke(output: str) -> dict:
     observed = json.loads(output)
     expected = {
         "evidence": "synthetic-only", "release_decision": "HOLD", "publish_authorized": False,
@@ -66,33 +66,44 @@ def check_smoke(output: str) -> None:
     for key, value in expected.items():
         actual = observed.get(key)
         require(type(actual) is type(value) and actual == value, f"invalid smoke field: {key}")
+    return {key: observed[key] for key in expected}
 
 
-def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -> dict[str, int]:
-    help_text = invoke([*prefix, "--help"], cwd, env).stdout
+def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -> dict:
+    statuses: dict[str, int] = {}
+
+    def execute(case: str, *args: str, expected: int = 0) -> subprocess.CompletedProcess[str]:
+        process = invoke([*prefix, *args], cwd, env, expected)
+        statuses[case] = process.returncode
+        return process
+
+    help_text = execute("help", "--help").stdout
     require("mandor" in help_text.lower() and "smoke" in help_text, "invalid help")
-    require("smoke" in invoke(prefix, cwd, env).stdout, "missing default help")
-    require(invoke([*prefix, "--version"], cwd, env).stdout.strip() == f"mandor {version}",
+    require("smoke" in execute("default_help").stdout, "missing default help")
+    require(execute("version", "--version").stdout.strip() == f"mandor {version}",
             "installed distribution version differs from project metadata")
-    check_smoke(invoke([*prefix, "smoke"], cwd, env).stdout)
-    invalid = invoke([*prefix, "not-a-mandor-command"], cwd, env, expected=2)
-    diagnostics = (invalid.stderr + invalid.stdout).strip()
-    require(not invalid.stdout and "usage:" in diagnostics.lower()
-            and "traceback" not in diagnostics.lower() and "not-a-mandor-command" not in diagnostics,
+    smoke = check_smoke(execute("sqlite_rollback_smoke", "smoke").stdout)
+    invalid = execute("invalid_subcommand", "not-a-mandor-command", expected=2)
+    diagnostics = invalid.stderr.strip().lower()
+    require(not invalid.stdout and "usage:" in diagnostics
+            and "traceback" not in diagnostics and "not-a-mandor-command" not in diagnostics,
             "invalid command did not produce a clean usage error")
-    return {"default_help": 0, "help": 0, "version": 0, "sqlite_rollback_smoke": 0, "invalid_subcommand": 2}
+    return {"exit_codes": statuses, "smoke": smoke}
 
 
 def inspect_wheel(tool: list[str], cwd: Path, env: dict[str, str]) -> None:
     probe = (
-        "import json,sys; from pathlib import Path; from importlib.metadata import distribution; "
+        "import json,platform,sys; from pathlib import Path; "
+        "from importlib.metadata import distribution; "
         "import mandor_lab.cli as cli; d = distribution('mandor-lab'); "
-        "print(json.dumps([sys.prefix, cli.__file__, str(d.locate_file('mandor_lab/cli.py')), "
+        "print(json.dumps([platform.python_version(), sys.prefix, cli.__file__, "
+        "str(d.locate_file('mandor_lab/cli.py')), "
         "[p.value for p in d.entry_points.select(group='console_scripts', name='mandor')]]))"
     )
-    prefix, imported, installed, entrypoints = json.loads(
+    py_version, prefix, imported, installed, entrypoints = json.loads(
         invoke([*tool, "python", "-I", "-c", probe], cwd, env).stdout
     )
+    require(py_version == platform.python_version(), "wheel interpreter does not match test baseline")
     root, module = Path(prefix).resolve(), Path(imported).resolve()
     require(root.is_relative_to(cwd.parent) and root != cwd.parent, "uvx venv was not isolated")
     require(module == Path(installed).resolve() and module.is_relative_to(root),
@@ -158,6 +169,11 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="mandor-uv-e2e-") as folder:
             report = run(Path(__file__).resolve().parents[1], Path(folder).resolve())
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"):
+                value = os.environ.get(key, "")
+                require(re.fullmatch(r"[1-9][0-9]*", value) is not None, f"invalid {key}")
+                report[key.lower()] = value
         print(json.dumps(report, sort_keys=True, indent=2))
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(f"uv distribution check failed: {error}", file=sys.stderr)
