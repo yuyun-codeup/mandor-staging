@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
+from check_operator_keyboard import check_keyboard_320, fixture_context, write_keyboard_index
 from check_reui_preview import DIST, ROOT, STATES
 from playwright.sync_api import expect, sync_playwright
 
@@ -21,27 +22,7 @@ VIEWPORTS = {"desktop": (1366, 900), "tablet": (820, 1180), "mobile": (390, 844)
 
 
 def check(browser, origin, output, name, viewport):
-    context = browser.new_context(
-        viewport={"width": viewport[0], "height": viewport[1]},
-        reduced_motion="reduce", service_workers="block",
-    )
-    errors = []
-
-    def block_requests(route):
-        request = route.request
-        if (not request.url.startswith(origin + "/") or request.method != "GET"
-                or request.resource_type not in {"document", "script", "stylesheet", "image", "font"}):
-            errors.append("Request attempted data access, external origin, or mutation")
-            route.abort()
-        else:
-            route.continue_()
-
-    def reject_socket(socket):
-        errors.append("Unexpected WebSocket")
-        socket.close()
-
-    context.route("**/*", block_requests)
-    context.route_web_socket("**/*", reject_socket)
+    context, errors = fixture_context(browser, origin, viewport)
     page = context.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(origin + "/", wait_until="load")
@@ -161,6 +142,7 @@ def main():
             browser = runtime.chromium.launch()
             for name, size in VIEWPORTS.items():
                 check(browser, f"http://127.0.0.1:{server.server_port}", output, name, size)
+            check_keyboard_320(browser, f"http://127.0.0.1:{server.server_port}", output / "keyboard-320")
             version = browser.version
             browser.close()
         finally:
@@ -180,8 +162,10 @@ def main():
             "Controls that require authority stay disabled; artifact data is withheld",
         ],
     }
+    manifest["keyboard_320_index"] = "keyboard-320/index.json"
     print(json.dumps(manifest))
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_keyboard_index(output / "keyboard-320", manifest["tested_commit"], manifest["browser"])
 
 
 if __name__ == "__main__":
