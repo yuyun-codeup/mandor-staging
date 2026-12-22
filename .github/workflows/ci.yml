@@ -33,4 +33,5 @@ jobs:
       - name: Build source distribution and wheel, then check their contents
         run: |
           uv build --no-sources --out-dir "$RUNNER_TEMP/mandor-dist"
-          uv run --locked python tools/verify_python_distribution.py "$RUNNER_TEMP/mandor-dist" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --locked python tools/verify_python_distribution.py "$RUNNER_TEMP/mandor-dist" > "$RUNNER_TEMP/distribution-report.json"
+          cat "$RUNNER_TEMP/distribution-report.json" >> "$GITHUB_STEP_SUMMARY"

@@ -9,6 +9,9 @@ description = "Mandor 2 control plane foundation"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+mandor = "mandor_lab.cli:main"
+
 # Compatibility for existing pip-based contributors and workflows.
 [project.optional-dependencies]
 dev = [

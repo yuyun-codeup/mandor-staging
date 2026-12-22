@@ -7,6 +7,7 @@ import hashlib
 import json
 import tarfile
 import tomllib
+from configparser import ConfigParser
 from email.parser import BytesParser
 from pathlib import Path
 from zipfile import ZipFile
@@ -49,6 +50,19 @@ def inspect_archives(directory: Path) -> dict[str, object]:
         }.items():
             if metadata[field] != expected:
                 raise ValueError(f"Unexpected {field} in wheel metadata")
+
+        dependencies = set()
+        for entry in metadata.get_all("Requires-Dist", []):
+            requirement, _, marker = entry.partition(";")
+            if marker.strip() not in {'extra == "dev"', "extra == 'dev'"}:
+                raise ValueError("Wheel declares a non-development dependency")
+            dependencies.add(requirement.strip())
+        if dependencies != set(project["optional-dependencies"]["dev"]):
+            raise ValueError("Wheel development extra differs from project metadata")
+        scripts = ConfigParser(interpolation=None)
+        scripts.read_string(archive.read(info + "entry_points.txt").decode("utf-8"))
+        if dict(scripts["console_scripts"]) != {"mandor": "mandor_lab.cli:main"}:
+            raise ValueError("Wheel must expose the Mandor command")
 
     with tarfile.open(sdist, "r:gz") as archive:
         prefix = f"{PACKAGE}-{version}/"
