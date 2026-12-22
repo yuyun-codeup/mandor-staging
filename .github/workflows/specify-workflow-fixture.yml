@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'src/mandor/specify/**'
       - 'src/mandor/cli.py'
       - 'src/mandor/plugins/**'
@@ -14,10 +16,13 @@ on:
   push:
     branches: [main]
     paths:
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'src/mandor/specify/**'
       - 'src/mandor/cli.py'
       - 'src/mandor/plugins/**'
       - 'tests/fixtures/specify/**'
+      - 'tests/test_specify*.py'
       - 'tools/check_specify*.py'
       - '.github/workflows/specify-workflow-fixture.yml'
 
