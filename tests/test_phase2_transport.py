@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.config import ConfigRegistry
-from mandor_lab.observability.read_model import OperatorReadModel
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
-from mandor_lab.workflows import WorkflowRegistry
+from mandor.application import ApplicationBoundary
+from mandor.config import ConfigRegistry
+from mandor.observability.read_model import OperatorReadModel
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
+from mandor.workflows import WorkflowRegistry
 
 
 def _transport() -> tuple[SQLiteStore, LocalTransport, ConfigRegistry, WorkflowRegistry]:

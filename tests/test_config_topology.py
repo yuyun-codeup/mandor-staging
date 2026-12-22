@@ -2,9 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab.config import ConfigRegistry
-from mandor_lab.config_topology import ConfigTopologySnapshot
-from mandor_lab.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology, TopologyDrift
+from mandor.config import ConfigRegistry
+from mandor.config_topology import ConfigTopologySnapshot
+from mandor.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology, TopologyDrift
 
 APP = {"key": "app", "role": "primary", "ref": "refs/heads/main", "head": "a" * 40}
 LIB = {"key": "lib", "role": "dependency", "ref": "refs/tags/v1", "head": "b" * 40}

@@ -3,14 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mandor-lab"
+name = "mandor"
 version = "0.1.0"
-description = "Mandor 2 control plane foundation"
+description = "Mandor control plane foundation"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-mandor = "mandor_lab.cli:main"
+mandor = "mandor.cli:main"
 
 # Compatibility for existing pip-based contributors and workflows.
 [project.optional-dependencies]
@@ -21,7 +21,7 @@ dev = [
 
 # Reuse the legacy extra as the sole list of development tools.
 [dependency-groups]
-dev = ["mandor-lab[dev]"]
+dev = ["mandor[dev]"]
 browser = ["playwright==1.56.0"]
 
 [tool.uv]
@@ -32,7 +32,7 @@ include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["mandor_lab", "mandor_lab.*"]
+include = ["mandor", "mandor.*"]
 namespaces = false
 
 [tool.pytest.ini_options]

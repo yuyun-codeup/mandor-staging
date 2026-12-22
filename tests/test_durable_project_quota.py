@@ -7,13 +7,13 @@ from threading import Barrier
 
 import pytest
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.observability import AuditLog
-from mandor_lab.project_access import Role
-from mandor_lab.project_quota import DurableProjectQuota
-from mandor_lab.storage import sqlite as sqlite_store
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.observability import AuditLog
+from mandor.project_access import Role
+from mandor.project_quota import DurableProjectQuota
+from mandor.storage import sqlite as sqlite_store
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 _LIMITS = {
     "max_concurrency": 2, "max_artifact_bytes": 8, "max_retention_seconds": 30, "max_queue_depth": 4,
@@ -47,7 +47,7 @@ def _remaining(db, project="alpha"):
 
 def test_owner_command_succeeds_and_outputs_only_synthetic_totals():
     result = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.quota_rehearsal"],
+        [sys.executable, "-m", "mandor.quota_rehearsal"],
         text=True, capture_output=True, check=True,
     )
     assert result.stderr == ""

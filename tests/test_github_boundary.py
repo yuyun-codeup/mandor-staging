@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.github import (
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.github import (
     Capability,
     FixtureTokenExchange,
     FixtureWebhookSignatureVerifier,

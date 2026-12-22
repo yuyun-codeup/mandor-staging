@@ -1,7 +1,11 @@
+import base64
+import hashlib
 import importlib
+import io
 import json
 import os
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -46,3 +50,35 @@ def test_dependency_proxy_is_not_shared_with_application(harness, monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://ci:credential@build-proxy.example")
     with pytest.raises(ValueError, match="credential-free"):
         harness.dependency_env(base)
+
+
+@pytest.mark.parametrize("change", ["none", "digest", "size", "missing", "duplicate", "extra", "self_hash"])
+def test_record_must_match_the_exact_wheel_inventory(harness, change):
+    verify = importlib.import_module("verify_python_distribution").verify_record
+    record = "mandor-0.1.0.dist-info/RECORD"
+    name, payload = "mandor/__init__.py", b"package"
+    digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).rstrip(b"=").decode()
+    row = f"{name},sha256={digest},{len(payload)}"
+    rows = [row, f"{record},,"]
+    if change == "digest":
+        rows[0] = row.replace(digest, "wrong")
+    if change == "size":
+        rows[0] = row[:-1] + "0"
+    if change == "missing":
+        rows = rows[1:]
+    if change == "duplicate":
+        rows.append(row)
+    if change == "extra":
+        rows.append("unowned.py,,")
+    if change == "self_hash":
+        rows[1] = f"{record},sha256={digest},0"
+    memory = io.BytesIO()
+    with ZipFile(memory, "w") as output:
+        output.writestr(name, payload)
+        output.writestr(record, "\n".join(rows) + "\n")
+    with ZipFile(memory) as archive:
+        if change == "none":
+            verify(archive, record)
+        else:
+            with pytest.raises(ValueError, match="RECORD"):
+                verify(archive, record)

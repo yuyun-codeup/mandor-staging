@@ -8,8 +8,8 @@ import json
 import re
 from pathlib import Path
 
-from mandor_lab.benchmarks import BenchmarkConfig, SQLiteContentionBenchmark
-from mandor_lab.fixture_window_signals import FixtureWindow, classify_fixture_pair
+from mandor.benchmarks import BenchmarkConfig, SQLiteContentionBenchmark
+from mandor.fixture_window_signals import FixtureWindow, classify_fixture_pair
 
 DEFAULT_WINDOWS = Path(__file__).resolve().parent / "fixtures" / "sqlite-windows.v1.json"
 

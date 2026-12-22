@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mandor_lab.benchmarks import BenchmarkConfig, SQLiteContentionBenchmark
+from mandor.benchmarks import BenchmarkConfig, SQLiteContentionBenchmark
 
 
 def test_benchmark_reports_bounded_local_contention() -> None:

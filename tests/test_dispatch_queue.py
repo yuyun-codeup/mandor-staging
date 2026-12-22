@@ -5,11 +5,11 @@ from threading import Barrier
 
 import pytest
 
-from mandor_lab.dispatch_queue import DispatchAction, SQLiteDispatchQueue
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.domain.states import AttemptState
-from mandor_lab.scheduler import FakeDispatcher, LaunchStatus
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.dispatch_queue import DispatchAction, SQLiteDispatchQueue
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.domain.states import AttemptState
+from mandor.scheduler import FakeDispatcher, LaunchStatus
+from mandor.storage.sqlite import SQLiteStore
 
 TTL = timedelta(seconds=30)
 

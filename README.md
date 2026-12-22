@@ -53,9 +53,15 @@ Dari root checkout, gunakan Python 3.11 dan versi uv yang dipin di `pyproject.to
 
 ```sh
 uv sync --locked --python 3.11
+uv run --locked mandor smoke
+uv run --locked python -m mandor smoke
 uv run --locked python -m pytest
 uv run --locked ruff check .
 ```
+
+Nama distribusi, perintah CLI, dan modul Python sama: `mandor`. Untuk pindah dari
+preview lama atau menjalankan wheel tanpa checkout, ikuti [panduan migrasi dan uji
+distribusi](docs/qa/uv-distribution-e2e.md#migrasi-dari-preview-lama).
 
 Tes inti menggunakan fixture tanpa akun provider atau kredensial. Instalasi
 dependensi dilakukan terpisah dari eksekusi fitur.

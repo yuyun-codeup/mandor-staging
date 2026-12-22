@@ -5,8 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/artifact-batch-fixture.yml'
-      - 'src/mandor_lab/artifacts/**'
-      - 'src/mandor_lab/object_storage.py'
+      - 'src/mandor/artifacts/**'
+      - 'src/mandor/object_storage.py'
       - 'tests/test_artifact_batch_rehearsal.py'
       - 'tests/test_artifact_restore_rehearsal.py'
       - '.github/actions/locked-python/**'
@@ -16,8 +16,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/artifact-batch-fixture.yml'
-      - 'src/mandor_lab/artifacts/**'
-      - 'src/mandor_lab/object_storage.py'
+      - 'src/mandor/artifacts/**'
+      - 'src/mandor/object_storage.py'
       - 'tests/test_artifact_batch_rehearsal.py'
       - 'tests/test_artifact_restore_rehearsal.py'
       - '.github/actions/locked-python/**'
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/locked-python
       - name: Rehearse copy, retry and restore with local fixtures
-        run: python -m mandor_lab.artifacts.batch_rehearsal > "$RUNNER_TEMP/artifact-batch.json"
+        run: python -m mandor.artifacts.batch_rehearsal > "$RUNNER_TEMP/artifact-batch.json"
       - name: Upload aggregate report only
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

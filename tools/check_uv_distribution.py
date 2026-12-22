@@ -122,13 +122,15 @@ def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -
 def inspect_wheel(tool: list[str], cwd: Path, env: dict[str, str]) -> None:
     probe = (
         "import json,platform,sys; from pathlib import Path; "
-        "from importlib.metadata import distribution; "
-        "import mandor_lab.cli as cli; d = distribution('mandor-lab'); m = Path(cli.__file__).resolve(); "
+        "from importlib.util import find_spec; from importlib.metadata import distribution, distributions; "
+        "import mandor.cli as cli; d = distribution('mandor'); m = Path(cli.__file__).resolve(); "
         "owned = any(Path(d.locate_file(p)).resolve() == m for p in (d.files or ())); "
-        "print(json.dumps([platform.python_version(), sys.prefix, str(m), owned, "
+        "legacy = find_spec('mandor_lab') is not None or "
+        "any(item.metadata['Name'].lower().replace('_', '-') == 'mandor-lab' for item in distributions()); "
+        "print(json.dumps([platform.python_version(), sys.prefix, str(m), owned, legacy, "
         "[p.value for p in d.entry_points.select(group='console_scripts', name='mandor')]]))"
     )
-    py_version, prefix, imported, owned, entrypoints = json.loads(
+    py_version, prefix, imported, owned, legacy, entrypoints = json.loads(
         invoke([*tool, "python", "-I", "-c", probe], cwd, env).stdout
     )
     require(py_version == platform.python_version(), "wheel interpreter does not match test baseline")
@@ -136,7 +138,8 @@ def inspect_wheel(tool: list[str], cwd: Path, env: dict[str, str]) -> None:
     require(root.is_relative_to(cwd.parent) and root != cwd.parent, "uvx venv was not isolated")
     require(owned is True and module.is_relative_to(root),
             "module was not imported from the installed wheel")
-    require(entrypoints == ["mandor_lab.cli:main"], "unexpected installed CLI entry point")
+    require(legacy is False, "legacy module or distribution is present in the clean installation")
+    require(entrypoints == ["mandor.cli:main"], "unexpected installed CLI entry point")
 
 
 def run(repo: Path, work: Path) -> dict:
@@ -170,12 +173,16 @@ def run(repo: Path, work: Path) -> dict:
         invoke([uv, "build", "--wheel", "--out-dir", str(work / "dist")], source, network)
         project_checks = check_cli([uv, "run", "--locked", "mandor"], source,
                                    {**env, "UV_OFFLINE": "1"}, version)
+        module_run = invoke([uv, "run", "--locked", "python", "-m", "mandor", "smoke"], source,
+                            {**env, "UV_OFFLINE": "1"})
+        module_smoke = check_smoke(module_run.stdout)
+        require(module_smoke == project_checks["smoke"], "module and script smoke witnesses differ")
         require(not invoke([git, "status", "--porcelain", "--untracked-files=no"], source, env).stdout,
                 "checkout or lockfile changed while testing")
 
     # The candidate checkout AND its project venv no longer exist here.
     wheels = list((work / "dist").glob("*.whl"))
-    require(len(wheels) == 1 and wheels[0].name.startswith(f"mandor_lab-{version}-"),
+    require(len(wheels) == 1 and wheels[0].name.startswith(f"mandor-{version}-"),
             "expected exactly one wheel for the tested version")
     wheel = wheels[0].absolute()
     consumer = work / "consumer"
@@ -190,8 +197,8 @@ def run(repo: Path, work: Path) -> dict:
         "schema_version": 1, "scope": "distribution-fixture-only", "source_sha": sha,
         "python": platform.python_version(), "uv": uv_version, "package_version": version,
         "wheel": wheel.name, "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
-        "locked_checkout": project_checks, "isolated_wheel": wheel_checks,
-        "wheel_import_verified": True, "consumer_cwd_empty": True,
+        "locked_checkout": project_checks, "module_smoke": module_smoke, "isolated_wheel": wheel_checks,
+        "legacy_absent": True, "wheel_import_verified": True, "consumer_cwd_empty": True,
         "release_decision": "HOLD", "publish_authorized": False,
     }
 

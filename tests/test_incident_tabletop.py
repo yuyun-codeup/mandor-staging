@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mandor_lab.incident_tabletop import (
+from mandor.incident_tabletop import (
     HandoffReceipt,
     Incident,
     IncidentScope,
@@ -18,7 +18,7 @@ from mandor_lab.incident_tabletop import (
     Role,
     evaluate_tabletop,
 )
-from mandor_lab.release_evidence import FixtureReleaseBinding
+from mandor.release_evidence import FixtureReleaseBinding
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "docs/operations/release-fixture/sample.json"
@@ -28,7 +28,7 @@ SCOPE = IncidentScope(BINDING, "fixture-target-local")
 INCIDENT = Incident.AMBIGUOUS_ATTEMPT
 PROOF = RecoveryProof(SCOPE, INCIDENT, Observation.RUNNER_TERMINAL_VERIFIED)
 RECEIPT = HandoffReceipt(SCOPE, INCIDENT, Role.REVIEWER, True)
-CLI = [sys.executable, "-m", "mandor_lab.incident_tabletop"]
+CLI = [sys.executable, "-m", "mandor.incident_tabletop"]
 
 
 def _safe(report):

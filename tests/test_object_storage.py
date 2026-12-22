@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.object_storage import (
+from mandor.object_storage import (
     ArtifactIntegrityError,
     ArtifactNotFound,
     ArtifactRetentionError,

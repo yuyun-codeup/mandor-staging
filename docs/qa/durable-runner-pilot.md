@@ -3,7 +3,7 @@
 Siapkan checkout lokal dengan `python -m pip install -e .`, lalu jalankan:
 
 ```sh
-python -m mandor_lab.runners.pilot
+python -m mandor.runners.pilot
 ```
 
 Perintah ini tidak mengambil argumen, melakukan network/subprocess, membaca kredensial, membuka repo SCM, melakukan publish/deploy, atau memanggil provider. Semua input tetap sintetis. Nomor PR di envelope adalah pengenal fixture, bukan PR asli. SQLite dibuat di direktori temp baru dan dibuang setelah run. Output JSON agregat berlabel `synthetic-only`; kegagalan keluar 1 dengan kode tetap tanpa trace/data internal.

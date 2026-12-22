@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mandor_lab.workflows import (
+from mandor.workflows import (
     SpecKitAdapter,
     WorkflowCatalog,
     WorkflowDefinition,

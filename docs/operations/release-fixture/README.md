@@ -2,10 +2,10 @@
 
 Gunakan pemeriksaan ini hanya untuk baris **Fixture CI** pada [formulir serah terima rilis](../release-decision-record.md). Pemeriksaan ini menilai konsistensi data yang diberikan, bukan membuktikan bahwa sebuah run benar-benar berlangsung atau bahwa artefaknya berasal dari GitHub. Ini bukan pengganti evaluator readiness layanan, bukti staging, pilot provider atau sign-off dua orang.
 
-Dari root repo, dengan paket `mandor-lab` terpasang, jalankan:
+Dari root repo, dengan paket `mandor` terpasang, jalankan:
 
 ```sh
-python -m mandor_lab.release_evidence < docs/operations/release-fixture/sample.json
+python -m mandor.release_evidence < docs/operations/release-fixture/sample.json
 ```
 
 Contoh keluaran untuk [fixture sintetis](sample.json):

@@ -5,7 +5,7 @@
 Dari checkout yang sudah terpasang (`python -m pip install -e '.[dev]'`):
 
 ```sh
-python -m mandor_lab.storage.project_restore
+python -m mandor.storage.project_restore
 pytest tests/test_project_restore.py tests/test_project_restore_plan.py
 ```
 

@@ -3,7 +3,7 @@
 Dari checkout bersih yang sudah dipasang (`python -m pip install -e .`), jalankan:
 
 ```sh
-python -m mandor_lab.operator_preflight
+python -m mandor.operator_preflight
 ```
 
 **Selalu HOLD untuk pilot dan rilis.** Ini observasi atas SQLite disposable yang dibuat oleh perintah sendiri, bukan hasil staging #12/#53. Tidak ada input database/direktori, koneksi jaringan, provider, credential, secret access, release atau publish.

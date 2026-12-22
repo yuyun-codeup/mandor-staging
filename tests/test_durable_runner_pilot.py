@@ -6,14 +6,14 @@ from datetime import timedelta
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.domain.states import AttemptState
-from mandor_lab.github.wakeup import WakeupConflict, WakeupExpired, WakeupKind
-from mandor_lab.observability import AuditLog
-from mandor_lab.runners import pilot
-from mandor_lab.runners.contracts import RunnerCapability
-from mandor_lab.runners.managed import ManagedProcessRunner
-from mandor_lab.storage import SQLiteStore
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.domain.states import AttemptState
+from mandor.github.wakeup import WakeupConflict, WakeupExpired, WakeupKind
+from mandor.observability import AuditLog
+from mandor.runners import pilot
+from mandor.runners.contracts import RunnerCapability
+from mandor.runners.managed import ManagedProcessRunner
+from mandor.storage import SQLiteStore
 
 _SCOPE = pilot._Scope()
 
@@ -43,7 +43,7 @@ def _complete(fixture, *, state="succeeded", delivery="fixture-result", handle=N
 
 def test_disposable_pilot_cli_reports_exact_counts():
     result = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.runners.pilot"], text=True, capture_output=True, check=True
+        [sys.executable, "-m", "mandor.runners.pilot"], text=True, capture_output=True, check=True
     )
     assert not result.stderr
     assert json.loads(result.stdout) == {

@@ -4,10 +4,10 @@ import argparse
 import json
 from datetime import UTC, datetime
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.observability.audit import AuditLog
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.observability.audit import AuditLog
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 PREVIEW_PROJECT = "preview-local"
 PUBLIC_FIELDS = ("audit_id", "action", "occurred_at")

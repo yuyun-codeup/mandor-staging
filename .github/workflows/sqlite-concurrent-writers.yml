@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "src/mandor_lab/sqlite_contention.py"
-      - "src/mandor_lab/scheduler.py"
-      - "src/mandor_lab/dispatch_queue.py"
-      - "src/mandor_lab/storage/**"
-      - "src/mandor_lab/domain/**"
+      - "src/mandor/sqlite_contention.py"
+      - "src/mandor/scheduler.py"
+      - "src/mandor/dispatch_queue.py"
+      - "src/mandor/storage/**"
+      - "src/mandor/domain/**"
       - "tests/test_sqlite_contention_driver.py"
       - "docs/operations/sqlite-concurrent-writers.md"
       - ".github/workflows/sqlite-concurrent-writers.yml"
@@ -18,11 +18,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "src/mandor_lab/sqlite_contention.py"
-      - "src/mandor_lab/scheduler.py"
-      - "src/mandor_lab/dispatch_queue.py"
-      - "src/mandor_lab/storage/**"
-      - "src/mandor_lab/domain/**"
+      - "src/mandor/sqlite_contention.py"
+      - "src/mandor/scheduler.py"
+      - "src/mandor/dispatch_queue.py"
+      - "src/mandor/storage/**"
+      - "src/mandor/domain/**"
       - "tests/test_sqlite_contention_driver.py"
       - "docs/operations/sqlite-concurrent-writers.md"
       - ".github/workflows/sqlite-concurrent-writers.yml"
@@ -44,7 +44,7 @@ jobs:
       - uses: ./.github/actions/locked-python
       - name: Measure disposable SQLite writer matrix
         run: |
-          python -m mandor_lab.sqlite_contention --ci > sqlite-concurrent-writers.json
+          python -m mandor.sqlite_contention --ci > sqlite-concurrent-writers.json
           cat sqlite-concurrent-writers.json
           git rev-parse HEAD > sqlite-concurrent-checkout.txt
       - name: Store aggregate report and tested checkout

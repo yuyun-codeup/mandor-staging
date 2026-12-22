@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.storage import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.application import ApplicationBoundary
+from mandor.storage import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 
 def _transport() -> tuple[SQLiteStore, LocalTransport]:

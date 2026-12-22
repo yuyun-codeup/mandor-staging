@@ -5,9 +5,9 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab.storage import snapshot_artifact_restore as fixture
-from mandor_lab.storage.backup import restore_database, verify_database
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.storage import snapshot_artifact_restore as fixture
+from mandor.storage.backup import restore_database, verify_database
+from mandor.storage.sqlite import SQLiteStore
 
 
 @pytest.fixture

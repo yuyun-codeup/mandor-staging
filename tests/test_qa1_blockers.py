@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.scheduler import Scheduler
-from mandor_lab.storage import SQLiteStore
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.scheduler import Scheduler
+from mandor.storage import SQLiteStore
 
 
 def test_concurrent_attempts_for_one_step_are_rejected_or_policy_gated() -> None:

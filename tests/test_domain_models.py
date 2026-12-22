@@ -1,6 +1,6 @@
-from mandor_lab.domain.ids import new_id
-from mandor_lab.domain.models import Attempt, Run, Task
-from mandor_lab.domain.states import AttemptState, RunState, TaskState
+from mandor.domain.ids import new_id
+from mandor.domain.models import Attempt, Run, Task
+from mandor.domain.states import AttemptState, RunState, TaskState
 
 
 def test_models_default_to_safe_initial_states() -> None:

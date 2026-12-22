@@ -11,7 +11,7 @@ tidak dideklarasikan, atau mode manual, juga selalu HOLD.
 Setelah [setup development](../../../README.md#development):
 
 ```sh
-python -m mandor_lab.release_policy_explanation < docs/operations/release-policy-fixture/review-only.json
+python -m mandor.release_policy_explanation < docs/operations/release-policy-fixture/review-only.json
 python -m pytest -q tests/test_release_policy_explanation.py tests/test_release_evidence.py
 ```
 
@@ -57,7 +57,7 @@ berarti input tidak dapat diterima. Keduanya **bukan** gate eksekusi.
   argumen tambahan dan data production tidak diterima sebagai izin.
 
 Kategori alasan dapat ditemukan di `Reason` pada
-`src/mandor_lab/release_policy_explanation.py`; urutan pemeriksaan bersifat
+`src/mandor/release_policy_explanation.py`; urutan pemeriksaan bersifat
 tetap. Dry-run ini tidak memvalidasi provenance bukti, digest artefak #126
 atau respons insiden #125. Tidak ada runner, publisher, endpoint, eligibility
 allow-list produksi, override, merge, deploy, network atau read kredensial.

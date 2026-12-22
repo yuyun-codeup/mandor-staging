@@ -3,7 +3,7 @@
 Setelah memasang checkout (`python -m pip install -e .`), jalankan:
 
 ```sh
-python -m mandor_lab.artifacts.review_rehearsal
+python -m mandor.artifacts.review_rehearsal
 ```
 
 Perintah menggunakan SQLite disposable, data/konfigurasi sintetis, dan adapter fake yang sudah ada. Tidak menerima argumen/path/kredensial. Ia menyiapkan review sintetis melalui fixture owner yang sudah ada, lalu **hanya membaca** bukti tersebut. Ini bukan jalur approval baru, bukan API publish, dan hasilnya selalu `publish_authorized: false` bahkan ketika evidence lulus. Jalur publisher lokal yang lama tetap membutuhkan gate dan reviewer yang sah untuk fixture itu, dan tidak menerima backend object store dari pemeriksaan ini.

@@ -3,13 +3,13 @@
 Setelah memasang checkout (`python -m pip install -e .`), jalankan:
 
 ```sh
-python -m mandor_lab.sqlite_contention --ci
+python -m mandor.sqlite_contention --ci
 ```
 
 Ini menjalankan **1, 2, 4, 8, dan 16 writer nyata** pada masing-masing database SQLite disposable. Tidak ada pilihan path database, volume eksternal, network, credential, atau provider. Untuk pengukuran lokal lain yang tetap bounded, gunakan misalnya:
 
 ```sh
-python -m mandor_lab.sqlite_contention --writers 8 --operations-per-writer 4 --timeout-seconds 12
+python -m mandor.sqlite_contention --writers 8 --operations-per-writer 4 --timeout-seconds 12
 ```
 
 `--writers` opsional (default semua lima window), iterasi per writer 1–16, deadline total 1–20 detik. Mode `--ci` menetapkan dua iterasi per writer dan batas 10 detik, tanpa override. Watchdog induk membatasi umur child process, termasuk setup, pengukuran dan penulisan hasil. Setelah deadline, induk menghentikan child dengan grace teardown maksimal dua tahap 250 ms, lalu membuang direktori fixture. Induk hanya membaca laporan atomik setelah child berhenti sukses; file reguler wajib berukuran maksimal 64 KiB. Argumen di luar allowlist ditolak tanpa membaca target. Tidak ada tuning untuk memancing lock atau minimum event lock yang dianggap lulus.

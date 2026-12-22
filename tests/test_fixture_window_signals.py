@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab.fixture_window_signals import FixtureWindow, classify_fixture_pair
+from mandor.fixture_window_signals import FixtureWindow, classify_fixture_pair
 
 BASE = FixtureWindow(
     series="fake-4-writers", ordinal=1, operations=1000, busy_errors=1,

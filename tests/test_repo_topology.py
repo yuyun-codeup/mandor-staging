@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from mandor_lab.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology, TopologyDrift
+from mandor.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology, TopologyDrift
 
 APP = RepositoryPin("app", RepositoryRole.PRIMARY, "refs/heads/main", "a" * 40)
 LIB = RepositoryPin("lib", RepositoryRole.DEPENDENCY, "refs/tags/v1", "b" * 64)

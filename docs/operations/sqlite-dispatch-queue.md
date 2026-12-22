@@ -12,7 +12,7 @@ Setelah mengikuti [setup development](../../README.md#development), jalankan:
 
 ```sh
 python -m pytest -q tests/test_dispatch_queue.py tests/test_scheduler_recovery.py
-ruff check src/mandor_lab/dispatch_queue.py src/mandor_lab/scheduler.py tests/test_dispatch_queue.py
+ruff check src/mandor/dispatch_queue.py src/mandor/scheduler.py tests/test_dispatch_queue.py
 ```
 
 Tes membuat database SQLite sekali pakai di direktori temp pytest dan

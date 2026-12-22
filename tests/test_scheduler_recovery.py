@@ -2,14 +2,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.domain.states import AttemptState
-from mandor_lab.scheduler import (
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.domain.states import AttemptState
+from mandor.scheduler import (
     FakeDispatcher,
     LaunchStatus,
     Scheduler,
 )
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor.storage.sqlite import SQLiteStore
 
 
 def make_scheduler() -> tuple[SQLiteStore, Scheduler]:

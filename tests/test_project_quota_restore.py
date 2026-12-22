@@ -8,17 +8,17 @@ from copy import deepcopy
 
 import pytest
 
-from mandor_lab.domain.errors import DomainError
-from mandor_lab.observability import AuditLog
-from mandor_lab.project_access import Role
-from mandor_lab.project_quota import DurableProjectQuota
-from mandor_lab.quota_rehearsal import _invoke, _transport
-from mandor_lab.storage import project_quota_restore as restore
-from mandor_lab.storage.project_restore import fixture_graph_source
-from mandor_lab.storage.project_restore_plan import RestorePlanError
+from mandor.domain.errors import DomainError
+from mandor.observability import AuditLog
+from mandor.project_access import Role
+from mandor.project_quota import DurableProjectQuota
+from mandor.quota_rehearsal import _invoke, _transport
+from mandor.storage import project_quota_restore as restore
+from mandor.storage.project_restore import fixture_graph_source
+from mandor.storage.project_restore_plan import RestorePlanError
 
 NEIGHBOR = "fixture-project-2"
-CLI = [sys.executable, "-m", "mandor_lab.storage.project_quota_restore"]
+CLI = [sys.executable, "-m", "mandor.storage.project_quota_restore"]
 
 
 @pytest.fixture

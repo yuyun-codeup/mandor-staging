@@ -3,7 +3,7 @@
 Setelah memasang checkout Mandor (`python -m pip install -e .`), jalankan:
 
 ```sh
-python -m mandor_lab.recorded_runner_pilot
+python -m mandor.recorded_runner_pilot
 ```
 
 Perintah tidak menerima argumen, repo, path atau credential eksternal. Semua HTTP berasal dari satu cassette fixture lokal melalui **RecordedHttpTransport** konkret. Satu respons POST exchange diambil dari cassette; itu **bukan** permintaan jaringan, handshake live, atau mutasi SCM. Tidak ada merge, publish, deploy, atau pengambilan secret. Python hanya memakai SQLite disposable dan runner sintetis yang tidak menjalankan perintah worker.

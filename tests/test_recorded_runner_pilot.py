@@ -6,16 +6,16 @@ from dataclasses import replace
 
 import pytest
 
-from mandor_lab import recorded_runner_pilot as integrated
-from mandor_lab.domain.errors import DomainError, ErrorCode
-from mandor_lab.runners import pilot
-from mandor_lab.runners.managed import ManagedProcessRunner
-from mandor_lab.storage.sqlite import SQLiteStore
+from mandor import recorded_runner_pilot as integrated
+from mandor.domain.errors import DomainError, ErrorCode
+from mandor.runners import pilot
+from mandor.runners.managed import ManagedProcessRunner
+from mandor.storage.sqlite import SQLiteStore
 
 
 def test_owner_cli_reports_only_aggregate_results():
     run = subprocess.run(
-        [sys.executable, "-m", "mandor_lab.recorded_runner_pilot"],
+        [sys.executable, "-m", "mandor.recorded_runner_pilot"],
         text=True, capture_output=True, check=True,
     )
     assert run.stderr == ""

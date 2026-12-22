@@ -74,9 +74,9 @@ def test_audit_pages_match_actual_read_boundary_and_bundled_browser_fixture():
 
 
 def test_audit_page_rejects_invalid_scope_or_bounds_and_returns_empty_project():
-    from mandor_lab.application import ApplicationBoundary
-    from mandor_lab.storage.sqlite import SQLiteStore
-    from mandor_lab.transport.local import LocalTransport
+    from mandor.application import ApplicationBoundary
+    from mandor.storage.sqlite import SQLiteStore
+    from mandor.transport.local import LocalTransport
 
     with SQLiteStore.open(":memory:") as store:
         store.create_project("empty", "Empty fixture")

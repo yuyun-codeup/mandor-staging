@@ -11,21 +11,21 @@ from tempfile import TemporaryDirectory
 
 from sqlite_benchmark_evidence import classify_file
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.config import ConfigRegistry, ConfigValidationError
-from mandor_lab.domain.errors import DomainError
-from mandor_lab.readiness import ReadinessInput, SecretReference
-from mandor_lab.release_evidence import evaluate as evaluate_release_fixture
-from mandor_lab.storage.backup import backup_database, restore_database, verify_database
-from mandor_lab.storage.project_restore import (
+from mandor.application import ApplicationBoundary
+from mandor.config import ConfigRegistry, ConfigValidationError
+from mandor.domain.errors import DomainError
+from mandor.readiness import ReadinessInput, SecretReference
+from mandor.release_evidence import evaluate as evaluate_release_fixture
+from mandor.storage.backup import backup_database, restore_database, verify_database
+from mandor.storage.project_restore import (
     export_fixture_graph,
     fixture_graph_source,
     restore_fixture_graph,
 )
-from mandor_lab.storage.project_restore_plan import RestorePlanError
-from mandor_lab.storage.snapshot_artifact_restore import rehearse as rehearse_linked_restore
-from mandor_lab.storage.sqlite import MIGRATIONS
-from mandor_lab.transport.local import LocalTransport
+from mandor.storage.project_restore_plan import RestorePlanError
+from mandor.storage.snapshot_artifact_restore import rehearse as rehearse_linked_restore
+from mandor.storage.sqlite import MIGRATIONS
+from mandor.transport.local import LocalTransport
 
 _ROOT = Path(__file__).resolve().parent.parent
 _LIMITS = {

@@ -4,15 +4,15 @@ from collections.abc import Iterator
 
 import pytest
 
-from mandor_lab.application import ApplicationBoundary
-from mandor_lab.project_access import (
+from mandor.application import ApplicationBoundary
+from mandor.project_access import (
     LocalProjectQuotaView,
     ProjectAccessController,
     ProjectPolicy,
     Role,
 )
-from mandor_lab.storage.sqlite import SQLiteStore
-from mandor_lab.transport.local import LocalTransport
+from mandor.storage.sqlite import SQLiteStore
+from mandor.transport.local import LocalTransport
 
 
 @pytest.fixture

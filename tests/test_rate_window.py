@@ -1,6 +1,6 @@
 import pytest
 
-from mandor_lab.rate_window import FixtureRateWindows, RateDecision, RateWindowPolicy
+from mandor.rate_window import FixtureRateWindows, RateDecision, RateWindowPolicy
 
 
 def test_denials_do_not_consume_or_extend_windows_and_projects_are_independent():
