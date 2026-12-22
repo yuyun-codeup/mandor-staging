@@ -1,0 +1,349 @@
+"""Source-shaped Orca fixtures. No actual Orca, sockets, credentials, or remote hosts."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import time
+from unittest.mock import Mock
+
+import pytest
+
+from mandor.orca import local
+from mandor.orca.contract import CAPABILITY, VERSION, OrcaError, Scope, doc, project_snapshot
+from mandor.orca.service import OrcaObserver
+
+
+@pytest.fixture
+def scope(tmp_path):
+    return Scope(
+        "project-one", "repo-123", str(tmp_path / "repo"), str(tmp_path / "trees"), "rt-1", "a" * 40
+    )
+
+
+def envelope(result, runtime="rt-1"):
+    return {"id": "request-1", "ok": True, "result": result, "_meta": {"runtimeId": runtime}}
+
+
+def row(scope, path, *, main):
+    return {
+        "id": f"{scope.repo_id}::{path}",
+        "repoId": scope.repo_id,
+        "hostId": "local",
+        "displayName": "PRIVATE-NAME",
+        "comment": "PRIVATE-COMMENT",
+        "isArchived": False,
+        "workspaceStatus": "in-review" if main else "PRIVATE-STATE",
+        "git": {
+            "path": path,
+            "head": scope.primary_head if main else "b" * 40,
+            "branch": "refs/heads/PRIVATE-BRANCH",
+            "isMainWorktree": main,
+            "isBare": False,
+        },
+    }
+
+
+@pytest.fixture
+def packet(scope):
+    return {
+        "schema": 1,
+        "project_id": scope.project,
+        "captured_at": 10_000,
+        "status": envelope(
+            {
+                "target": {"kind": "local"},
+                "app": {"running": True, "pid": 99, "desktopWindowStatus": "available"},
+                "runtime": {
+                    "reachable": True,
+                    "runtimeId": scope.runtime_id,
+                    "appVersion": VERSION,
+                    "state": "ready",
+                    "connectionState": "connected",
+                    "capabilities": [CAPABILITY],
+                },
+                "graph": {"state": "ready"},
+            }
+        ),
+        "repo": envelope(
+            {
+                "repo": {
+                    "id": scope.repo_id,
+                    "path": scope.repo_root,
+                    "kind": "git",
+                    "connectionId": None,
+                    "executionHostId": "local",
+                    "gitUsername": "PRIVATE-USERNAME",
+                }
+            }
+        ),
+        "listing": envelope(
+            {
+                "hostScope": {"hostIds": ["local"], "omittedHostIds": []},
+                "totalCount": 2,
+                "truncated": False,
+                "worktrees": [
+                    row(scope, scope.repo_root, main=True),
+                    row(scope, scope.worktree_root + "/feature-one", main=False),
+                ],
+            }
+        ),
+    }
+
+
+def test_projection_strips_names_absolute_paths_and_free_form_status(scope, packet):
+    out = project_snapshot(packet, scope, now=10_001)
+    assert out["source"] == "recorded" and not out["publish_authorized"]
+    assert sorted(r["status"] for r in out["worktrees"]) == ["in-review", "unknown"]
+    assert len({r["ref"] for r in out["worktrees"]}) == 2
+    assert all(len(r["ref"]) == 64 for r in out["worktrees"])
+    safe = json.dumps(out)
+    for private in [
+        scope.repo_root,
+        scope.worktree_root,
+        scope.repo_id,
+        scope.runtime_id,
+        "PRIVATE",
+    ]:
+        assert private not in safe
+
+
+@pytest.mark.parametrize(
+    ("keys", "value", "code"),
+    [
+        (("project_id",), "other", "project_scope_mismatch"),
+        (("captured_at",), 9099, "stale_snapshot"),
+        (("captured_at",), 10_001, "stale_snapshot"),
+        (("schema",), True, "unsupported_schema"),
+        (("status", "ok"), False, "runtime_unavailable"),
+        (("status", "result", "target", "kind"), "environment", "remote_denied"),
+        (("status", "result", "runtime", "reachable"), False, "runtime_unavailable"),
+        (("status", "result", "runtime", "runtimeId"), "changed", "stale_runtime"),
+        (("status", "result", "runtime", "appVersion"), "1.4.319", "unsupported_version"),
+        (("status", "result", "runtime", "capabilities"), [], "capability_missing"),
+        (("status", "result", "graph", "state"), "reloading", "runtime_not_ready"),
+        (("repo", "_meta", "runtimeId"), "changed", "stale_runtime"),
+        (("repo", "result", "repo", "id"), "unrelated", "repo_scope_mismatch"),
+        (("repo", "result", "repo", "hiddenAt"), 9, "repo_scope_mismatch"),
+        (("repo", "result", "repo", "executionHostId"), "runtime:other", "remote_denied"),
+        (("repo", "result", "repo", "connectionId"), "ssh-1", "remote_denied"),
+        (("listing", "result", "hostScope", "hostIds"), ["ssh:abc"], "unverified_host_scope"),
+        (("listing", "result", "hostScope", "omittedHostIds"), ["local"], "unverified_host_scope"),
+        (("listing", "result", "truncated"), True, "incomplete_listing"),
+        (("listing", "result", "totalCount"), False, "incomplete_listing"),
+        (("listing", "result", "worktrees", 0, "repoId"), "foreign", "repo_scope_mismatch"),
+        (("listing", "result", "worktrees", 0, "isArchived"), True, "hidden_or_unknown"),
+        (
+            ("listing", "result", "worktrees", 0, "runtimeOwnerEnvironmentId"),
+            "other",
+            "remote_denied",
+        ),
+        (("listing", "result", "worktrees", 0, "git", "head"), "c" * 40, "reviewed_head_drift"),
+        (("listing", "result", "worktrees", 0, "git", "head"), "0" * 40, "invalid_pin"),
+        (("listing", "result", "worktrees", 1, "id"), "foreign::/x", "path_scope_mismatch"),
+        (("listing", "result", "worktrees", 1, "workspaceStatus"), {}, "malformed"),
+    ],
+)
+def test_import_refusals(scope, packet, keys, value, code):
+    target = packet
+    for key in keys[:-1]:
+        target = target[key]
+    target[keys[-1]] = value
+    with pytest.raises(OrcaError, match=f"^{code}$"):
+        project_snapshot(packet, scope, now=10_000)
+
+
+def test_list_requires_exactly_one_primary_and_disallows_path_escape(scope, packet):
+    listing = packet["listing"]["result"]
+    listing["worktrees"] = [row(scope, "/foreign/outside", main=False)]
+    listing["totalCount"] = 1
+    with pytest.raises(OrcaError, match="path_scope_mismatch"):
+        project_snapshot(packet, scope, now=10_000)
+    listing["worktrees"] = [row(scope, scope.worktree_root + "/only-feature", main=False)]
+    with pytest.raises(OrcaError, match="missing_primary"):
+        project_snapshot(packet, scope, now=10_000)
+    listing["worktrees"] *= 2
+    listing["totalCount"] += 1
+    with pytest.raises(OrcaError, match="duplicate_worktree"):
+        project_snapshot(packet, scope, now=10_000)
+
+
+@pytest.mark.parametrize("raw", [b"{}", b'{"a":1,"a":2}', b"[]", b'{"a":NaN}', b"\xff"])
+def test_json_requires_valid_unambiguous_bounded_object(raw):
+    if raw == b"{}":
+        assert doc(raw) == {}
+    else:
+        with pytest.raises(OrcaError, match="malformed"):
+            doc(raw)
+    with pytest.raises(OrcaError, match="output_limit"):
+        doc(b" " * (local.MAX_BYTES + 1))
+
+
+@pytest.fixture
+def fake_cli(tmp_path, scope, packet, monkeypatch):
+    if sys.platform not in {"linux", "darwin"}:
+        pytest.skip("POSIX Orca wrapper contract")
+    profile = tmp_path / scope.project
+    profile.mkdir(mode=0o700)
+    binary = tmp_path / ("orca-ide" if sys.platform == "linux" else "orca")
+    # This executable only serves pre-recorded JSON. No network or real provider is installed.
+    script = (
+        f"#!{sys.executable}\n"
+        + """\
+import json, os, sys, time
+from pathlib import Path
+p = Path(os.environ["ORCA_USER_DATA_PATH"])
+assert os.getcwd() == "/" and os.environ["ORCA_DISABLE_BUN_AOT_RUNTIME"] == "1"
+assert not any(k in os.environ for k in ("ORCA_ENVIRONMENT","ORCA_CLI_COMMAND","GITHUB_TOKEN","PYTHONPATH","NODE_OPTIONS","SSH_AUTH_SOCK"))
+args = sys.argv[1:]
+with (p / "calls").open("a") as out:
+    print(json.dumps(args), file=out)
+mode = (p / "mode").read_text()
+if args == ["--version"]:
+    print("1.4.318")
+    sys.exit(0)
+packet = json.loads((p / "records").read_text())
+if mode == "unavailable":
+    print("PRIVATE-STDERR", file=sys.stderr)
+    sys.exit(3)
+if mode == "hang":
+    time.sleep(1.5)
+if mode == "flood":
+    print("X" * 300000)
+    sys.exit(0)
+if args == ["status","--environment","local","--json"]:
+    print(json.dumps(packet["status"]))
+elif args == ["repo","show","--repo","id:repo-123","--environment","local","--json"]:
+    print(json.dumps(packet["repo"]))
+else:
+    raise SystemExit(4)
+"""
+    )
+    binary.write_text(script)
+    binary.chmod(0o700)
+    assert hashlib.sha256(binary.read_bytes()).hexdigest() != local._WRAPPERS[sys.platform][1]
+    (profile / "records").write_text(json.dumps(packet))
+    (profile / "mode").write_text("ok")
+    return local.Desktop(binary, profile)
+
+
+def trust_test_launcher(desktop, monkeypatch):
+    monkeypatch.setattr(local, "_profile_parent", lambda: desktop.profile.parent)
+    monkeypatch.setitem(local._INSTALLATIONS, sys.platform, (desktop.executable,))
+    monkeypatch.setitem(
+        local._WRAPPERS,
+        sys.platform,
+        (
+            desktop.executable.name,
+            hashlib.sha256(desktop.executable.read_bytes()).hexdigest(),
+        ),
+    )
+
+
+def test_explicit_probe_approved_fixed_calls_and_scrubbed_environment(scope, fake_cli, monkeypatch):
+    for key in (
+        "ORCA_ENVIRONMENT",
+        "ORCA_CLI_COMMAND",
+        "GITHUB_TOKEN",
+        "NODE_OPTIONS",
+        "SSH_AUTH_SOCK",
+    ):
+        monkeypatch.setenv(key, "PRIVATE-IGNORED")
+    o = OrcaObserver(Mock(), Mock(), scope, desktop=fake_cli)
+    with pytest.raises(OrcaError, match="untrusted_installation"):
+        o.doctor()
+    trust_test_launcher(fake_cli, monkeypatch)
+    assert o.doctor()["runtime"] == "not_probed"
+    with pytest.raises(OrcaError, match="local_read_not_authorized"):
+        o.local_status()
+    assert not (fake_cli.profile / "calls").exists()
+    result = o.local_status(allow_local_read=True)
+    assert result["repo_scope"] == "matched" and result["worktree_discovery"] == "snapshot_only"
+    calls = [json.loads(line) for line in (fake_cli.profile / "calls").read_text().splitlines()]
+    assert calls == [
+        ["--version"],
+        ["status", "--environment", "local", "--json"],
+        ["repo", "show", "--repo", "id:repo-123", "--environment", "local", "--json"],
+        ["status", "--environment", "local", "--json"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("mode", "error"),
+    [("unavailable", "runtime_unavailable"), ("hang", "deadline"), ("flood", "output_limit")],
+)
+def test_fixed_process_failures(scope, fake_cli, monkeypatch, mode, error):
+    trust_test_launcher(fake_cli, monkeypatch)
+    if mode == "hang":
+        monkeypatch.setattr(local, "DEADLINE_SECONDS", 0.6)
+    (fake_cli.profile / "mode").write_text(mode)
+    with pytest.raises(OrcaError, match=f"^{error}$"):
+        OrcaObserver(Mock(), Mock(), scope, desktop=fake_cli).local_status(allow_local_read=True)
+
+
+def test_require_precedes_artifact_read_and_process(scope, tmp_path):
+    registry = Mock()
+    registry.require.side_effect = PermissionError("denied")
+    principal = object()
+    o = OrcaObserver(registry, principal, scope)
+    with pytest.raises(PermissionError):
+        o.workspace_snapshot(tmp_path / "not-present")
+    with pytest.raises(PermissionError):
+        o.local_status(allow_local_read=True)
+    registry.require.assert_called_with(principal, scope.project, "orca", "observe")
+
+
+def test_recorded_file_at_boundary_and_symlink_denial(scope, packet, tmp_path):
+    path = tmp_path / "snapshot.json"
+    packet["captured_at"] = int(time.time())
+    path.write_text(json.dumps(packet))
+    o = OrcaObserver(Mock(), Mock(), scope)
+    assert o.workspace_snapshot(path)["source"] == "recorded"
+    link = tmp_path / "link"
+    link.symlink_to(path)
+    with pytest.raises(OrcaError, match="unsafe_path"):
+        o.workspace_snapshot(link)
+    if os.name == "posix":
+        path.chmod(0o666)
+        with pytest.raises(OrcaError, match="unsafe_path"):
+            o.workspace_snapshot(path)
+
+
+def test_verified_instance_identity_survives_a_rename_in_scope(scope, packet):
+    row = packet["listing"]["result"]["worktrees"][1]
+    row.update(
+        instanceId="checkout-1",
+        identity={
+            "executionHostId": "local",
+            "instanceId": "checkout-1",
+            "key": "wt2:local:checkout-1",
+        },
+    )
+
+    def instance():
+        return next(
+            r["ref"]
+            for r in project_snapshot(packet, scope, now=10_000)["worktrees"]
+            if r["identity_kind"] == "instance"
+        )
+
+    before = instance()
+    row["git"]["path"] = scope.worktree_root + "/renamed"
+    row["id"] = scope.repo_id + "::" + row["git"]["path"]
+    assert instance() == before
+    row["identity"]["executionHostId"] = "ssh:foreign"
+    with pytest.raises(OrcaError, match="remote_denied"):
+        instance()
+    row["identity"]["executionHostId"] = "local"
+    row["instanceId"] = "different-occupant"
+    with pytest.raises(OrcaError, match="identity_mismatch"):
+        instance()
+
+
+@pytest.mark.parametrize("key", ["removing", "prunable", "removalRecorded", "removalError"])
+def test_worktree_pending_deletion_is_not_reported_as_current(scope, packet, key):
+    packet["listing"]["result"]["worktrees"][1]["git"][key] = True
+    with pytest.raises(OrcaError, match="stale_worktree"):
+        project_snapshot(packet, scope, now=10_000)
