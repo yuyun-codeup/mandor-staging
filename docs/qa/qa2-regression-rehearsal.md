@@ -62,7 +62,7 @@ false dan buka defect/maintenance issue.
 | Secret/redaction/path boundary | Masukkan token-like text, private key, traversal/symlink fixture | Request ditolak atau diagnostic ter-redact; tidak ada secret durable | automated-local: tests/test_security_reliability.py | Stop route bila raw value masuk event/log/audit/artifact |
 | Liveness/readiness query preflight | Kirim readiness tanpa, kosong, whitespace, atau non-string project_id dengan evidence source fake yang merekam panggilan | invalid_request, correlation dipertahankan, evidence call count 0 untuk scope invalid; valid control call count 1; tidak ada mutation atau publish authorization | automated-local: tests/test_readiness_boundary.py, docs/readiness-query-contract.md, PR #65 | Stop bila malformed scope memanggil evidence/provider route atau menghasilkan publish_authorized |
 | Backup/restore isolated | Backup DB ke destination baru; restore ke copy terisolasi | Integrity/SHA/schema/counts diverifikasi; outbox/audit diperiksa sebelum keputusan | automated-local: test_backup_restore_and_integrity_evidence; staging drill pending | Jangan replace DB live otomatis; stop bila integrity mismatch |
-| Key rotation reference-only | Ganti revision/reference pada fixture, tanpa nilai key | Old/new reference dan health outcome diaudit; raw key tidak tampil | protocol-only; staging drill pending | Stop bila resolver/diagnostic memerlukan raw key |
+| Switch/rollback referensi dummy | Pindah ke reference/revision dummy yang baru, lalu kembali ke dummy semula | Status perpindahan dan health fixture diaudit; tak ada nilai key | protocol-only; staging drill pending | Stop bila resolver, secret manager, atau credential nyata diperlukan |
 | SQLite contention/recovery | N=1,2,4,8,16 writer pada DB disposable; restart worker dan expire lease | Aggregate latency/lock/retry/recovery dicatat; tidak ada duplicate mutation | protocol-only; hasil staging pending di #12/#34 | Stop/ADR bila threshold provisional terlampaui atau UNKNOWN unresolved |
 | Emergency publish brake | Aktifkan brake sebelum publish claim | Claim baru tertahan, evidence tetap queryable, audit merekam actor/reason | protocol-only; staging drill pending | Resume hanya dengan reviewed head, target head, policy revision, dan approval |
 
@@ -93,9 +93,11 @@ Sebelum memilih target dan jendela, lihat [kartu keputusan operator](../operatio
 6. **Backup/restore.** Tulis backup ke lokasi baru; verifikasi integrity check,
    SHA-256, schema, row counts, audit continuity, dan outbox replay pada copy
    terisolasi. Tidak ada replace database live.
-7. **Key rotation.** Tukar secret reference/revision melalui secret manager
-   yang ditunjuk operator, tanpa memasukkan nilai key ke command, log, fixture,
-   atau evidence. Uji unavailable-old/new reference dan fail-closed route.
+7. **Switch dan rollback referensi dummy.** Di target rehearsal yang disetujui,
+   pindahkan pointer antar revisi dummy dan kembalikan ke versi semula. Uji
+   referensi dummy yang hilang dan route fail-closed. Jangan menghubungi secret
+   manager, membaca nilai key, merevoke, atau merotasi credential nyata.
+   Aksi credential nyata memerlukan izin dan prosedur terpisah.
 8. **Contention.** Jalankan matrix worker count dan command mix dari
    docs/operations/sqlite-contention-evidence.md. Simpan hanya aggregate
    counts/latency/error/recovery, bukan payload, prompt, atau secret.

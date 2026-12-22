@@ -82,7 +82,7 @@ Restricted artifact access selalu diaudit.
 | SQLite contention | catat lock wait/busy/transaction latency, throttle claims, jangan menaikkan timeout tanpa data | measurement file dan run ID | contention di bawah threshold selama window |
 | Notification failure | domain mutation dan outbox tetap committed; retry bounded; poison item ke dead-letter | event ID, consumer attempts, dead-letter | consumer sehat dan replay terkontrol |
 | Backup/restore | backup ke destination baru, verify SHA/integrity/schema/counts, restore isolated, inspeksi outbox/audit | BackupManifest, restore report | human memilih isolated copy; tidak replace live otomatis |
-| Key rotation | tukar secret reference/revision, health-check overlap, revoke old ref, audit metadata | old/new refs tanpa value, route health | required route healthy dan reviewer approve |
+| Rehearsal switch/rollback referensi | pindahkan pointer versi referensi dummy, cek route fixture termasuk referensi unavailable, lalu rollback pointer; tanpa secret manager, revoke atau rotasi credential nyata | status switch/rollback dan route fixture, tanpa nilai | hasil fixture saja; tindakan credential nyata memerlukan izin dan proses terpisah |
 | Audit/integrity drift | hentikan mutation/publish, hitung fingerprint, simpan evidence aman | mismatch digest dan actor action | integrity dipulihkan atau operator eskalasi |
 | Emergency publish brake | stop publish claims; pertahankan review evidence; cek reviewed/target head | brake audit event | human approval baru setelah target/policy check |
 
