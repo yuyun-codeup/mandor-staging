@@ -111,6 +111,22 @@ def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -
     require(execute("version", "--version").stdout.strip() == f"mandor {version}",
             "installed distribution version differs from project metadata")
     smoke = check_smoke(execute("sqlite_rollback_smoke", "smoke").stdout)
+    # Exercise the installed plugin facade using its own disposable operator store.
+    with tempfile.TemporaryDirectory(dir=env["TMPDIR"], prefix="plugins-") as folder:
+        args = ["plugins", "--db", str(Path(folder) / "plugins.db"), "--project", "fixture"]
+        catalog = json.loads(execute("plugin_catalog", "plugins", "catalog").stdout)
+        require(any(item["id"] == "fake-tracker" for item in catalog), "missing bundled tracker")
+        installed = json.loads(execute(
+            "plugin_install", *args, "install", "fake-tracker",
+            "--ref", "fixture_ref=fixture://tracker/ready",
+        ).stdout)
+        require(installed["enabled"] is False and installed["revision"] == 1,
+                "plugin was not installed disabled")
+        execute("plugin_enable", *args, "enable", "fake-tracker", "--expected", "1")
+        queried = json.loads(execute("plugin_use", *args, "use", "fake-tracker", "query").stdout)
+        require(queried["source"] == "local_fixture" and queried["project_id"] == "fixture"
+                and queried["tasks"] == [{"task_id": "demo-task", "state": "ready"}],
+                "bundled tracker did not query its scoped fixture")
     invalid = execute("invalid_subcommand", "not-a-mandor-command", expected=2)
     diagnostics = invalid.stderr.strip().lower()
     require(not invalid.stdout and "usage:" in diagnostics

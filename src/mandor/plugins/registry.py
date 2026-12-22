@@ -1,0 +1,351 @@
+"""Scoped plugin configuration, append-only revisions and immutable run pins."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Self
+
+from mandor.project_access import AccessDeniedError, ProjectAccessController
+
+from .catalog import catalog_manifest, checked_config
+from .models import (
+    PluginBinding,
+    PluginError,
+    PluginManifest,
+    PluginPrincipal,
+    parse_json,
+    scope_id,
+)
+
+_APP_ID = 0x4D505201
+_SCHEMA = (
+    """CREATE TABLE plugin_revisions(
+        project_id TEXT NOT NULL, plugin_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+        state TEXT NOT NULL CHECK(state IN ('enabled','disabled','uninstalled')),
+        manifest TEXT NOT NULL, config TEXT NOT NULL,
+        PRIMARY KEY(project_id,plugin_id,revision))""",
+    """CREATE TABLE plugin_pins(
+        project_id TEXT NOT NULL, run_id TEXT NOT NULL, plugin_id TEXT NOT NULL, revision INTEGER NOT NULL,
+        PRIMARY KEY(project_id,run_id,plugin_id), FOREIGN KEY(project_id,plugin_id,revision)
+        REFERENCES plugin_revisions(project_id,plugin_id,revision))""",
+)
+
+
+def _version(value: object, *, zero: bool = False) -> int:
+    minimum = 0 if zero else 1
+    if type(value) is not int or not minimum <= value < 2**63 - 1:
+        raise PluginError("invalid_revision")
+    return value
+
+
+def _owned_file(path: Path, *, create: bool) -> None:
+    # The directory is operator-owned/trusted; this is not a hostile-filesystem sandbox.
+    if create:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(fd)
+    info = path.lstat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_mode & 0o022
+        or (hasattr(os, "getuid") and info.st_uid != os.getuid())
+    ):
+        raise PluginError("untrusted_store")
+
+
+class PluginRegistry:
+    """Dedicated operator-selected database, never the application's primary database."""
+
+    def __init__(
+        self,
+        path: Path | str,
+        *,
+        access: ProjectAccessController,
+        read_only: bool = False,
+        create: bool = True,
+    ):
+        self._access = access
+        self._read_only = read_only
+        db: sqlite3.Connection | None = None
+        try:
+            target = Path(path)
+            _owned_file(target, create=create and not read_only)
+            mode = "ro" if read_only else "rw"
+            db = sqlite3.connect(
+                f"{target.resolve(strict=True).as_uri()}?mode={mode}",
+                uri=True,
+                isolation_level=None,
+            )
+            self._db = db
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA foreign_keys=ON")
+            if read_only:
+                db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
+            app = db.execute("PRAGMA application_id").fetchone()[0]
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if app == _APP_ID and version == 1:
+                pass
+            elif (
+                create
+                and not read_only
+                and app == 0
+                and version == 0
+                and not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+            ):
+                for statement in _SCHEMA:
+                    db.execute(statement)
+                db.execute(f"PRAGMA application_id={_APP_ID}")
+                db.execute("PRAGMA user_version=1")
+            else:
+                raise PluginError("unrecognized_store")
+            db.commit()
+        except (OSError, sqlite3.Error, PluginError) as error:
+            if db is not None:
+                db.close()
+            if isinstance(error, PluginError):
+                raise
+            raise PluginError("store_unavailable") from None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._db.close()
+
+    def _authorize(self, who: PluginPrincipal, project: str, action: str) -> None:
+        if type(who) is not PluginPrincipal:
+            raise PluginError("access_denied")
+        scope_id(project)
+        try:
+            self._access.authorize(
+                who.project_id,
+                actor_id=who.actor_id,
+                role=who.role,
+                action=action,
+                target_project_id=project,
+            )
+        except AccessDeniedError:
+            raise PluginError("access_denied") from None
+
+    @contextmanager
+    def _write(self) -> Iterator[None]:
+        if self._read_only:
+            raise PluginError("read_only")
+        try:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+        except sqlite3.Error:
+            raise PluginError("store_unavailable") from None
+
+    @staticmethod
+    def _binding(row: sqlite3.Row) -> PluginBinding:
+        manifest = PluginManifest.from_dict(parse_json(row["manifest"]))
+        config = parse_json(row["config"])
+        if (
+            manifest.id != row["plugin_id"]
+            or type(config) is not dict
+            or row["state"] not in {"enabled", "disabled", "uninstalled"}
+            or set(config) != set(manifest.required_config)
+            or any(type(v) is not str for v in config.values())
+        ):
+            raise PluginError("invalid_record")
+        return PluginBinding(
+            manifest,
+            scope_id(row["project_id"]),
+            _version(row["revision"]),
+            row["state"],
+            tuple(sorted(config.items())),
+        )
+
+    def _latest(self, project: str, plugin: str) -> PluginBinding | None:
+        row = self._db.execute(
+            "SELECT * FROM plugin_revisions WHERE project_id=? AND plugin_id=? "
+            "ORDER BY revision DESC LIMIT 1",
+            (project, plugin),
+        ).fetchone()
+        return self._binding(row) if row is not None else None
+
+    def _at(self, project: str, plugin: str, revision: int) -> PluginBinding:
+        row = self._db.execute(
+            "SELECT * FROM plugin_revisions WHERE project_id=? AND plugin_id=? AND revision=?",
+            (project, plugin, _version(revision)),
+        ).fetchone()
+        if row is None:
+            raise PluginError("revision_not_found")
+        return self._binding(row)
+
+    def _append(
+        self,
+        previous: int,
+        project: str,
+        manifest: PluginManifest,
+        state: str,
+        config: tuple[tuple[str, str], ...],
+    ) -> PluginBinding:
+        binding = PluginBinding(manifest, project, previous + 1, state, config)
+        self._db.execute(
+            "INSERT INTO plugin_revisions(project_id,plugin_id,revision,state,manifest,config) "
+            "VALUES (?,?,?,?,?,?)",
+            (
+                project,
+                manifest.id,
+                binding.revision,
+                state,
+                json.dumps(manifest.safe_dict()),
+                json.dumps(dict(config)),
+            ),
+        )
+        return binding
+
+    def install(
+        self,
+        who: PluginPrincipal,
+        project: str,
+        manifest: PluginManifest,
+        config: object,
+        *,
+        expected_revision: int = 0,
+    ) -> PluginBinding:
+        self._authorize(who, project, "configure")
+        if type(manifest) is not PluginManifest:
+            raise PluginError("invalid_manifest")
+        if manifest != catalog_manifest(manifest.id):
+            raise PluginError("manifest_mismatch")
+        refs = checked_config(manifest, config)
+        with self._write():
+            old = self._latest(project, manifest.id)
+            if old is not None and old.state != "uninstalled":
+                raise PluginError("already_installed")
+            previous = old.revision if old else 0
+            if previous != _version(expected_revision, zero=True):
+                raise PluginError("revision_conflict")
+            return self._append(previous, project, manifest, "disabled", refs)
+
+    def inspect(self, who: PluginPrincipal, project: str, plugin: str) -> PluginBinding:
+        self._authorize(who, project, "read")
+        catalog_manifest(plugin)
+        found = self._latest(project, plugin)
+        if found is None:
+            raise PluginError("not_installed")
+        return found
+
+    def list(self, who: PluginPrincipal, project: str) -> tuple[PluginBinding, ...]:
+        self._authorize(who, project, "read")
+        rows = self._db.execute(
+            "SELECT r.* FROM plugin_revisions AS r JOIN (SELECT plugin_id, MAX(revision) AS rev "
+            "FROM plugin_revisions WHERE project_id=? GROUP BY plugin_id) AS last "
+            "ON r.plugin_id=last.plugin_id AND r.revision=last.rev "
+            "WHERE r.project_id=? AND r.state!='uninstalled' ORDER BY r.plugin_id",
+            (project, project),
+        )
+        return tuple(self._binding(row) for row in rows)
+
+    def change(
+        self,
+        who: PluginPrincipal,
+        project: str,
+        plugin: str,
+        action: str,
+        *,
+        expected_revision: int,
+        config: object | None = None,
+        target_revision: int | None = None,
+    ) -> PluginBinding:
+        """Rollback restores old configuration, never an old enabled state or an uninstall."""
+        self._authorize(who, project, "configure")
+        manifest = catalog_manifest(plugin)
+        if (
+            action not in ("enable", "disable", "uninstall", "configure", "rollback")
+            or (action == "configure") != (config is not None)
+            or (action == "rollback") != (target_revision is not None)
+        ):
+            raise PluginError("invalid_operation")
+        with self._write():
+            old = self._latest(project, plugin)
+            if old is None or old.state == "uninstalled":
+                raise PluginError("not_installed")
+            if _version(expected_revision) != old.revision:
+                raise PluginError("revision_conflict")
+            if old.manifest != manifest:
+                raise PluginError("manifest_mismatch")
+            new_config = checked_config(manifest, dict(old.config))
+            state = old.state
+            if action == "configure":
+                new_config = checked_config(manifest, config)
+            elif action == "rollback":
+                target = self._at(project, plugin, target_revision)
+                if target.state == "uninstalled" or target.manifest != manifest:
+                    raise PluginError("incompatible_revision")
+                new_config = checked_config(manifest, dict(target.config))
+            else:
+                state = {"enable": "enabled", "disable": "disabled", "uninstall": "uninstalled"}[
+                    action
+                ]
+            if new_config == old.config and state == old.state:
+                return old
+            return self._append(old.revision, project, manifest, state, new_config)
+
+    def require(
+        self, who: PluginPrincipal, project: str, plugin: str, capability: str
+    ) -> PluginBinding:
+        """Read-only capability boundary, never a remote action, credential or release permission."""
+        binding = self.inspect(who, project, plugin)
+        manifest = catalog_manifest(plugin)
+        if binding.manifest != manifest:
+            raise PluginError("manifest_mismatch")
+        if binding.state != "enabled":
+            raise PluginError("not_enabled")
+        if type(capability) is not str or capability not in manifest.capabilities:
+            raise PluginError("capability_denied")
+        checked_config(manifest, dict(binding.config))
+        return binding
+
+    def snapshot(self, who: PluginPrincipal, project: str, run: str, plugin: str) -> PluginBinding:
+        """Read historical data even after uninstall; the result cannot authorize adapter use."""
+        self._authorize(who, project, "read")
+        scope_id(run)
+        if type(plugin) is not str:
+            raise PluginError("unknown_plugin")
+        row = self._db.execute(
+            "SELECT revision FROM plugin_pins WHERE project_id=? AND run_id=? AND plugin_id=?",
+            (project, run, plugin),
+        ).fetchone()
+        if row is None:
+            raise PluginError("pin_not_found")
+        return self._at(project, plugin, row["revision"])
+
+    def pin(self, who: PluginPrincipal, project: str, run: str, plugin: str) -> PluginBinding:
+        self._authorize(who, project, "run")
+        scope_id(run)
+        manifest = catalog_manifest(plugin)
+        with self._write():
+            try:
+                return self.snapshot(who, project, run, plugin)
+            except PluginError as error:
+                if error.reason != "pin_not_found":
+                    raise
+            binding = self.require(who, project, plugin, manifest.capabilities[0])
+            self._db.execute(
+                "INSERT INTO plugin_pins(project_id,run_id,plugin_id,revision) VALUES (?,?,?,?)",
+                (project, run, plugin, binding.revision),
+            )
+            return binding

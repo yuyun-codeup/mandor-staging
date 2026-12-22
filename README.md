@@ -47,6 +47,11 @@ uji provider nyata [#13](https://github.com/yuyun-codeup/mandor-staging/issues/1
 Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
 [panduan readiness](docs/production-readiness.md) untuk syarat dan sign-off terpisah.
 
+## Plugin lokal
+
+Lihat [panduan plugin](docs/plugins.md) untuk menemukan, memasang, memakai, dan me-rollback
+adaptor bawaan menggunakan `uv run --locked mandor plugins` atau wheel lokal via `uvx`.
+
 ## Development
 
 Dari root checkout, gunakan Python 3.11 dan versi uv yang dipin di `pyproject.toml`:
