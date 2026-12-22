@@ -9,6 +9,9 @@ on:
       - 'src/mandor_lab/**'
       - 'tests/test_incident_tabletop.py'
       - 'tests/test_release_evidence.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
   push:
     branches: [main]
     paths:
@@ -17,6 +20,9 @@ on:
       - 'src/mandor_lab/**'
       - 'tests/test_incident_tabletop.py'
       - 'tests/test_release_evidence.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -29,12 +35,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - uses: ./.github/actions/locked-python
       - name: Run disposable operator incident tabletop
-        env:
-          PYTHONPATH: src
         run: |
           python -m mandor_lab.incident_tabletop < docs/operations/release-fixture/sample.json \
             > "$RUNNER_TEMP/release-incident.json"

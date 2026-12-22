@@ -11,6 +11,9 @@ on:
       - 'tests/test_fixture_window_signals.py'
       - 'tools/sqlite_benchmark_evidence.py'
       - 'tests/test_benchmark*.py'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -23,12 +26,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - uses: ./.github/actions/locked-python
       - name: Generate one scripted rehearsal and synthetic window report
-        env:
-          PYTHONPATH: src
         run: |
           python tools/sqlite_benchmark_evidence.py \
             --windows tools/fixtures/sqlite-windows.v1.json \

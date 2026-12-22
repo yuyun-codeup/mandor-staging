@@ -52,10 +52,12 @@ Merge ke `main` tidak otomatis berarti production release.
 Jalankan dari root repository:
 
 ```bash
-python -m pip install -e ".[dev]"
-pytest
-ruff check .
+uv sync --locked --python 3.11
+uv run --locked python -m pytest
+uv run --locked ruff check .
 ```
+
+Jalur CI dan paket uji pemilik menggunakan `uv.lock`. Lihat [panduan paket 13 grup](docs/qa/owner-feature-pack.md) untuk setup Node 24 dan Chromium. Ekstra `.[dev]` tetap tersedia untuk konsumen pip; pemasangan kompatibilitas tersebut bukan pengujian lock atau bukti E2E wheel.
 
 Fitur foundation juga harus memenuhi acceptance contract dan import boundary:
 domain tidak boleh mengimpor adapter provider. Test core tidak boleh memerlukan

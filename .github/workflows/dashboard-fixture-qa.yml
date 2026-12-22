@@ -7,6 +7,9 @@ on:
       - 'ui/dashboard/**'
       - 'tools/check_dashboard_preview.py'
       - '.github/workflows/dashboard-fixture-qa.yml'
+      - '.github/actions/locked-python/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -19,12 +22,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/locked-python
         with:
-          python-version: '3.11'
+          profile: browser
       - name: Install browser test tools
         run: |
-          python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Run offline dashboard scenarios on loopback
         run: python tools/check_dashboard_preview.py --output "$RUNNER_TEMP/dashboard-fixtures"

@@ -11,6 +11,8 @@ on:
       - "docs/operations/operator-observed-preflight.md"
       - ".github/workflows/operator-observed-preflight.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
   push:
     branches: ["main"]
     paths:
@@ -21,6 +23,8 @@ on:
       - "docs/operations/operator-observed-preflight.md"
       - ".github/workflows/operator-observed-preflight.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -33,11 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install Mandor
-        run: python -m pip install -e .
+      - uses: ./.github/actions/locked-python
       - name: Observe disposable checkout targets
         run: |
           python -m mandor_lab.operator_preflight > operator-observed-healthy.json

@@ -13,6 +13,8 @@ on:
       - "docs/operations/sqlite-concurrent-writers.md"
       - ".github/workflows/sqlite-concurrent-writers.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
   push:
     branches: ["main"]
     paths:
@@ -25,6 +27,8 @@ on:
       - "docs/operations/sqlite-concurrent-writers.md"
       - ".github/workflows/sqlite-concurrent-writers.yml"
       - "pyproject.toml"
+      - '.github/actions/locked-python/**'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -37,11 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install Mandor
-        run: python -m pip install -e .
+      - uses: ./.github/actions/locked-python
       - name: Measure disposable SQLite writer matrix
         run: |
           python -m mandor_lab.sqlite_contention --ci > sqlite-concurrent-writers.json
