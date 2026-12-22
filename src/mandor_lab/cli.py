@@ -22,7 +22,7 @@ def _run_smoke() -> int:
         from mandor_lab.config_rehearsal import rehearse
 
         output = json.dumps(rehearse(), sort_keys=True)
-    except Exception:  # Do not emit raw fixture diagnostics or partial results.
+    except Exception:  # noqa: BLE001 - keep raw fixture diagnostics out of the public CLI
         print("mandor: synthetic configuration smoke failed; release remains HOLD", file=sys.stderr)
         return 1
     print(output)
