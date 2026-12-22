@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from typing import BinaryIO
 
 _MAX_BYTES = 16384
+_MAX_DEPTH = 16  # The outermost container counts as level one.
 _PATTERNS = {
     "candidate": r"fixture-[a-z0-9][a-z0-9-]{0,47}",
     "commit_sha": r"[0-9a-f]{40}",
@@ -90,6 +91,31 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def _decode_bundle(raw: bytes) -> object:
+    """Bound container depth before handing JSON syntax and decoding to the stdlib."""
+    text = raw.decode("utf-8")
+    closers: list[str] = []
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            if len(closers) == _MAX_DEPTH:
+                raise ValueError("nesting limit exceeded")
+            closers.append("]" if char == "[" else "}")
+        elif char in "]}":
+            if not closers or closers.pop() != char:
+                raise ValueError("invalid container delimiter")
+    return json.loads(text, object_pairs_hook=_unique)
+
+
 def evaluate(
     stream: BinaryIO, *, expected_binding: FixtureReleaseBinding | None = None,
 ) -> dict[str, object]:
@@ -99,7 +125,7 @@ def evaluate(
         if len(raw) > _MAX_BYTES:
             reason = "bundle_too_large"
         else:
-            bundle = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+            bundle = _decode_bundle(raw)
             reason = _classify(bundle, expected_binding)
     except (OSError, ValueError, RecursionError):
         reason = "invalid_json"

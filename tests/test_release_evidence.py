@@ -115,3 +115,51 @@ def test_all_optional_checks_are_bound_and_can_pass():
     for check in ("browser", "contract"):
         data["checks"].append(dict(data["checks"][0], check=check))
     assert run(json.dumps(data).encode()) == (0, expected("fixture_complete"))
+
+
+def _nested_json(depth: int) -> bytes:
+    # Alternate objects and arrays; every wrapper counts as one container.
+    raw = b"0"
+    for index in range(depth):
+        raw = b'{"x":' + raw + b"}" if index % 2 else b"[" + raw + b"]"
+    return raw
+
+
+@pytest.mark.parametrize("depth,reason", [
+    (15, "invalid_bundle"), (16, "invalid_bundle"), (17, "invalid_json"),
+])
+def test_depth_budget_is_inclusive_for_objects_and_arrays(depth, reason):
+    assert run(_nested_json(depth)) == (1, expected(reason))
+
+
+def test_quoted_delimiters_and_escapes_do_not_count_as_containers():
+    data = json.loads(SAMPLE.read_bytes())
+    # Includes escaped quotes, even/odd backslash runs, and literal delimiters.
+    data["format"] = 'private-note " \\" \\\\ [ { ' * 20 + " ] } " + "\\"
+    assert run(json.dumps(data).encode()) == (1, expected("unsupported_format"))
+    # A Unicode-escaped quote or brace is not a structural token either.
+    raw = b'{"text":"' + br'\u0022\u007b\u005b' * 20 + b'"}'
+    assert run(raw) == (1, expected("invalid_bundle"))
+
+
+def test_escaped_backslash_at_string_end_does_not_hide_following_containers():
+    key = json.dumps("private-note-" + "\\" * 3).encode()
+    # The outer object counts as one level, even after a key ending in backslashes.
+    raw = b"{" + key + b":" + _nested_json(16) + b"}"
+    assert run(raw) == (1, expected("invalid_json"))
+
+
+@pytest.mark.parametrize("raw", [
+    br'{"name":1,"\u006eame":2}',
+    b'{"text":"private-note", "items":[}',
+    b'["private-note' + b"\\",
+])
+def test_malformed_syntax_or_duplicate_decoded_keys_stays_redacted(raw):
+    assert run(raw) == (1, expected("invalid_json"))
+
+
+def test_byte_budget_still_precedes_structure_checks():
+    sample = SAMPLE.read_bytes()
+    limit = 16 * 1024
+    assert run(sample.ljust(limit)) == (0, expected("fixture_complete"))
+    assert run(_nested_json(17).ljust(limit + 1)) == (1, expected("bundle_too_large"))
