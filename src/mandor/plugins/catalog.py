@@ -8,8 +8,9 @@ from .models import PluginError, PluginManifest
 
 FAKE_TRACKER = PluginManifest(1, "tracker", "fake-tracker", "1.0.0", ("query",), ("fixture_ref",))
 # Add one reviewed descriptor here only alongside its scoped, implemented capability facade.
+ORCA = PluginManifest(1, "observer", "orca", "1.0.0", ("observe",))
 SPECIFY = PluginManifest(1, "workflow", "specify", "1.0.0", ("preview",), ())
-_BUILTINS = (FAKE_TRACKER, SPECIFY)
+_BUILTINS = (FAKE_TRACKER, ORCA, SPECIFY)
 _CATALOG = MappingProxyType({item.id: item for item in _BUILTINS})
 if len(_CATALOG) != len(_BUILTINS):
     raise RuntimeError("Duplicate bundled plugin id")

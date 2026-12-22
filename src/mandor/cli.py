@@ -40,9 +40,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
+    from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
     from mandor.specify import cli as specify
 
+    orca.add_parser(commands)
     plugins.add_parser(commands)
     specify.add_parser(commands)
     args = parser.parse_args(argv)
@@ -59,6 +61,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "smoke":
         return _run_smoke()
+    if args.command == "orca":
+        return orca.run(args)
     if args.command == "plugins":
         return plugins.run(args)
     if args.command == "specify":

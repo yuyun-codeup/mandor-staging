@@ -41,11 +41,41 @@ jobs:
       - run: uv sync --locked --python 3.11
       - run: uv build --no-sources --wheel --out-dir "$RUNNER_TEMP/mandor-wheel"
       - name: Checkout and offline-installed wheel, no upstream execution
-        run: python tools/check_specify_e2e.py "$RUNNER_TEMP"/mandor-wheel/mandor-*.whl
+        run: |
+          mkdir "$RUNNER_TEMP/specify-evidence"
+          python tools/check_specify_e2e.py "$RUNNER_TEMP"/mandor-wheel/mandor-*.whl > "$RUNNER_TEMP/specify-evidence/owner.json"
+          cat "$RUNNER_TEMP/specify-evidence/owner.json"
       - name: Pinned upstream parser only on its exact immutable MIT fixture
         working-directory: ${{ runner.temp }}
         run: |
           uv run --no-project --isolated \
             --with "specify-cli @ git+https://github.com/github/spec-kit.git@76b80b5f439b7413978c2b28c752a09f92918b3e" \
             --with "$RUNNER_TEMP"/mandor-wheel/mandor-*.whl \
-            python -I "$GITHUB_WORKSPACE/tools/check_specify_upstream.py"
+            python -I "$GITHUB_WORKSPACE/tools/check_specify_upstream.py" > "$RUNNER_TEMP/specify-evidence/upstream.json"
+          cat "$RUNNER_TEMP/specify-evidence/upstream.json"
+      - name: Record the tested checkout and Actions attempt (no user data)
+        run: |
+          python - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          tested = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if tested != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Unexpected checkout SHA")
+          evidence = {
+              "tested_checkout_sha": tested,
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "scope": "local-fixture-and-upstream-parse-only",
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "specify-evidence" / "provenance.json"
+          out.write_text(json.dumps(evidence, sort_keys=True), encoding="utf-8")
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mandor-specify-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/specify-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14

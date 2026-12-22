@@ -97,3 +97,17 @@ def test_duplicate_ids_dependencies_header_grammar_and_source_defaults() -> None
     data["inputs"]["speckit_review_spec_verdict"]["default"] = "approve"
     with pytest.raises(SpecifyError, match="source_verdict_denied"):
         import_workflow(json.dumps(data))
+
+
+def test_unicode_expansion_cannot_break_canonical_export_roundtrip() -> None:
+    sample = json.loads(doc([{"id": "plan", "command": "speckit.plan"}]))
+    sample["inputs"] = {f"label_{i}": {"type": "string", "prompt": "🌱" * 256} for i in range(10)}
+    compact = json.dumps(sample, ensure_ascii=False)
+    accepted = import_workflow(compact)
+    assert len(accepted.export_json().encode()) <= 32_768
+    assert import_workflow(accepted.export_json()) == accepted
+    sample["inputs"]["extra"] = {"type": "string", "prompt": "🌱" * 256}
+    compact = json.dumps(sample, ensure_ascii=False)
+    assert len(compact.encode()) < 32_768 < len(json.dumps(sample, ensure_ascii=True))
+    with pytest.raises(SpecifyError, match="document_limit"):
+        import_workflow(compact)

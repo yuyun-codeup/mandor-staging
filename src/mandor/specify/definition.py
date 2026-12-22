@@ -6,7 +6,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 
-from .codec import canonical, decode, reject
+from .codec import MAX_BYTES, canonical, decode, reject
 
 PIN = "76b80b5f439b7413978c2b28c752a09f92918b3e"
 _COMMANDS = {"speckit.specify", "speckit.plan", "speckit.tasks", "speckit.implement"}
@@ -179,5 +179,9 @@ def import_workflow(raw: bytes | str) -> ImportedWorkflow:
         steps.append(value)
         seen.append(value.id)
     document = canonical(data)
+    # ASCII escaping can expand a short UTF-8 source. Every accepted export must remain
+    # within ingress limits so import(export(workflow)) is defined for the whole subset.
+    if len(document) > MAX_BYTES:
+        reject("document_limit")
     digest = hashlib.sha256(document.encode("ascii")).hexdigest()
     return ImportedWorkflow(name, version, digest, tuple(steps), document)

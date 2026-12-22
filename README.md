@@ -52,6 +52,10 @@ Bukti ini tidak memberi izin merge/publish produksi atau deployment. Lihat
 Lihat [panduan plugin](docs/plugins.md) untuk menemukan, memasang, memakai, dan me-rollback
 adaptor bawaan menggunakan `uv run --locked mandor plugins` atau wheel lokal via `uvx`.
 
+**Orca (opsional):** jalankan `uv run --locked mandor orca demo` untuk simulasi
+tanpa desktop. Lihat [integrasi Orca baca-saja](docs/integrations/orca.md) untuk
+mengikat proyek, mengimpor snapshot worktree, dan memeriksa batas uji runtime.
+
 [Workflow Specify/Spec Kit](docs/specify-workflows.md): impor definisi lokal, lihat setiap
 langkah, dan uji pause/resume tanpa menjalankan agen atau memerlukan provider.
 

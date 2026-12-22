@@ -110,6 +110,14 @@ def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -
     require("smoke" in execute("default_help").stdout, "missing default help")
     require(execute("version", "--version").stdout.strip() == f"mandor {version}",
             "installed distribution version differs from project metadata")
+    orca = json.loads(execute("orca_workspace_fixture", "orca", "demo").stdout)
+    require(
+        orca.get("source") == "synthetic_fixture" and orca.get("desktop_contacted") is False
+        and orca.get("publish_authorized") is False and len(orca.get("worktrees", [])) == 1
+        and orca["worktrees"][0].get("primary") is True
+        and orca["worktrees"][0].get("status") == "in-review",
+        "installed Orca observer did not project its scoped synthetic fixture",
+    )
     smoke = check_smoke(execute("sqlite_rollback_smoke", "smoke").stdout)
     # Exercise the installed plugin facade using its own disposable operator store.
     with tempfile.TemporaryDirectory(dir=env["TMPDIR"], prefix="plugins-") as folder:

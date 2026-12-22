@@ -204,3 +204,33 @@ def test_revocation_during_import_and_read_only_handle_do_not_create_state(ctx) 
     with open_store(ctx) as engine, pytest.raises(SpecifyError, match="binding_changed"):
         start(engine, ctx, read=revoke)
     assert not ctx.store.exists()
+
+
+def test_failed_receipt_insert_rolls_back_gate_and_all_derived_steps(ctx) -> None:
+    with open_store(ctx) as engine:
+        paused = start(engine, ctx)
+    # Fail inside the transaction, after updating the run but before persisting its replay receipt.
+    with sqlite3.connect(ctx.store) as connection:
+        connection.execute("""CREATE TRIGGER fixture_receipt_abort BEFORE INSERT ON verdicts
+                          BEGIN SELECT RAISE(ABORT,'fixture failure'); END""")
+    with open_store(ctx) as engine, pytest.raises(SpecifyError, match="store_unavailable"):
+        engine.review(ctx.rev, P, RUN, **decision(paused))
+    with open_store(ctx, read_only=True) as engine:
+        assert engine.status(ctx.op, P, RUN) == paused
+    with sqlite3.connect(ctx.store) as connection:
+        assert connection.execute("SELECT count(*) FROM verdicts").fetchone() == (0,)
+        connection.execute("DROP TRIGGER fixture_receipt_abort")
+    with open_store(ctx) as engine:
+        assert engine.review(ctx.rev, P, RUN, **decision(paused))["current_step"] == "review-plan"
+
+
+def test_damaged_persisted_plan_is_not_reported_as_success(ctx) -> None:
+    with open_store(ctx) as engine:
+        start(engine, ctx)
+    with sqlite3.connect(ctx.store) as connection:
+        connection.execute("UPDATE definitions SET plan_digest=?", ("0" * 64,))
+    with (
+        open_store(ctx, read_only=True) as engine,
+        pytest.raises(SpecifyError, match="damaged_snapshot"),
+    ):
+        engine.status(ctx.op, P, RUN)
