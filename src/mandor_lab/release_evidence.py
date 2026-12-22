@@ -111,7 +111,8 @@ def _decode_bundle(raw: bytes) -> object:
                 raise ValueError("nesting limit exceeded")
             closers.append("]" if char == "[" else "}")
         elif char in "]}":
-            if not closers or closers.pop() != char:
+            expected = closers.pop() if closers else None
+            if expected != char:
                 raise ValueError("invalid container delimiter")
     return json.loads(text, object_pairs_hook=_unique)
 
