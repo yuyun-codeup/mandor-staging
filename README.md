@@ -24,21 +24,21 @@ tersedia, ikuti langkah build lokal di panduan.
 
 ## Jalankan paket uji sintetis
 
-[Panduan dan matriks 13 grup uji](docs/qa/owner-feature-pack.md) memuat setup untuk
+[Panduan dan matriks 18 grup uji](docs/qa/owner-feature-pack.md) memuat setup untuk
 Linux/macOS dan pilihan uji per fitur. Setelah setup, dari checkout bersih:
 
 ```sh
-uv run --locked --group browser python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json
+uv run --locked --group browser python tools/run_owner_feature_tests.py --report ../mandor-feature-report.json --evidence-dir ../mandor-owner-evidence
 ```
 
 Workflow [Owner feature test pack](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/owner-feature-pack.yml)
-menyimpan **`mandor-owner-feature-pack-*`**, arsip **laporan JSON**, bukan ZIP
+menyimpan **`mandor-owner-feature-pack-*`**, arsip **laporan JSON dan empat PNG bukti ReUI**, bukan ZIP
 preview yang bisa dijalankan. Laporan mencatat SHA, run ID, grup yang
 lulus/gagal/dilewati, dan gate yang masih pending. Bila artefak sudah kedaluwarsa,
 jalankan ulang perintah lokal; matriks tetap tersedia di repositori.
 
 [Uji distribusi dengan uv](docs/qa/uv-distribution-e2e.md) memeriksa CLI dari checkout terkunci
-dan wheel lokal lewat `uvx`. Smoke instalasi ini terpisah dari paket 13 grup.
+dan wheel lokal lewat `uvx`. Smoke ini dapat dijalankan sendiri; paket 18 grup memakainya kembali bersama uji workflow Specify dari byte wheel yang sama.
 
 ## Staging, provider nyata, dan rilis: HOLD
 

@@ -18,6 +18,7 @@ from zipfile import BadZipFile, ZipFile
 
 # Do not create a tools/__pycache__ entry in the source checkout.
 sys.dont_write_bytecode = True
+from owner_feature_integrations import WitnessError, action_ids, desk_witness, distribution_witness
 from owner_feature_matrix import FEATURES, PENDING, Feature
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,6 +102,8 @@ def check_junit(path: Path, feature: Feature) -> int:
         files.add(filename)
     if set(feature.files) != files or not set(feature.witnesses) <= functions:
         raise PackFailure("required_evidence_missing")
+    if feature.named_only and functions != set(feature.witnesses):
+        raise PackFailure("unexpected_witness")
     if feature.single_case is not None:
         module, _ = feature.single_case
         if {case for case in exact_names if case[0] == module} != {feature.single_case}:
@@ -109,6 +112,8 @@ def check_junit(path: Path, feature: Feature) -> int:
 
 
 def _pytest_targets(feature: Feature) -> list[str]:
+    if feature.named_only:
+        return [f"tests/{module}.py::{name}" for module, name in feature.witnesses]
     module, name = feature.single_case or ("", "")
     if module and module not in feature.files:
         raise PackFailure("required_suite_missing")
@@ -200,7 +205,7 @@ def _preview(root: Path, snapshot: Path, temp: Path, env: dict[str, str], sha: s
 
 
 def _feature(
-    root: Path, snapshot: Path, session: Path, sha: str, key: str, feature: Feature,
+    root: Path, snapshot: Path, session: Path, sha: str, key: str, feature: Feature, artifacts: Path | None,
 ) -> dict[str, object]:
     result: dict[str, object] = {"feature": key, "issues": list(feature.issues), "cases": 0}
     local = session / key
@@ -220,12 +225,18 @@ def _feature(
         result["cases"] = check_junit(report, feature)
         if feature.preview:
             _preview(root, snapshot, local, env, sha)
-    except PackFailure as error:
+        if feature.named_only:
+            result["named_witnesses"] = _pytest_targets(feature)
+        if key == "mandor-distribution":
+            result["receipt"] = distribution_witness(root, sha, local)
+        elif key == "local-operator-desk":
+            result["receipt"] = desk_witness(root, sha, local, artifacts, _run, _git_env, _env)
+    except (PackFailure, WitnessError) as error:
         return result | {"status": "failed", "reason": str(error)}
     return result | {"status": "passed"}
 
 
-def run_pack(root: Path, selected: set[str]) -> dict[str, object]:
+def run_pack(root: Path, selected: set[str], artifacts: Path | None = None) -> dict[str, object]:
     """Bind the report to clean tracked source; do not mutate the original checkout."""
     report: dict[str, object] = {
         "schema_version": 1,
@@ -242,6 +253,13 @@ def run_pack(root: Path, selected: set[str]) -> dict[str, object]:
         ],
     }
     try:
+        run_id, run_attempt = action_ids(os.environ)
+        report.update({"github_run_id": run_id, "github_run_attempt": run_attempt})
+        if artifacts is not None:
+            # Outputs must be fresh, outside the tested checkout. Never overwrite.
+            if artifacts.is_symlink() or artifacts.resolve().is_relative_to(root.resolve()):
+                raise PackFailure("unsafe_evidence_directory")
+            artifacts.mkdir(exist_ok=False)
         if os.name != "posix":
             raise PackFailure("unsupported_host_requires_posix")
         sha = _git(root, "rev-parse", "HEAD")
@@ -256,7 +274,7 @@ def run_pack(root: Path, selected: set[str]) -> dict[str, object]:
             results = []
             for key, feature in FEATURES.items():
                 if key in selected:
-                    results.append(_feature(root, snapshot, session, sha, key, feature))
+                    results.append(_feature(root, snapshot, session, sha, key, feature, artifacts))
                 else:
                     results.append({
                         "feature": key, "issues": list(feature.issues),
@@ -264,13 +282,13 @@ def run_pack(root: Path, selected: set[str]) -> dict[str, object]:
                     })
         if _git(root, "rev-parse", "HEAD") != sha or _git(root, "status", "--porcelain", "--untracked-files=all"):
             raise PackFailure("checkout_changed")
-    except (PackFailure, OSError, BadZipFile) as error:
+    except (PackFailure, WitnessError, OSError, BadZipFile) as error:
         results = [
             {"feature": key, "issues": list(feature.issues), "cases": 0, "status": "skipped",
              "reason": "setup_failed" if key in selected else "not_selected"}
             for key, feature in FEATURES.items()
         ]
-        report["setup_error"] = str(error) if isinstance(error, PackFailure) else "scratch_unavailable"
+        report["setup_error"] = str(error) if isinstance(error, (PackFailure, WitnessError)) else "scratch_unavailable"
     counts = Counter(item["status"] for item in results)
     checks_passed = bool(selected) and not report.get("setup_error") and counts["passed"] == len(selected)
     report.update({
@@ -286,6 +304,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--feature", choices=FEATURES, action="append", help="run only this fixed group (repeatable)")
     parser.add_argument("--report", type=Path, help="save JSON to a new path, without overwriting")
+    parser.add_argument("--evidence-dir", type=Path, help="save verified browser evidence to a new directory outside the checkout")
     args = parser.parse_args()
     if args.feature and len(args.feature) != len(set(args.feature)):
         parser.error("feature selection must not contain duplicates")
@@ -293,7 +312,7 @@ def main() -> int:
         args.report.exists() or args.report.is_symlink() or not args.report.parent.is_dir()
     ):
         parser.error("report path must be new and its parent must exist")
-    report = run_pack(ROOT, set(args.feature or FEATURES))
+    report = run_pack(ROOT, set(args.feature or FEATURES), args.evidence_dir)
     raw = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.report is not None:
         try:
