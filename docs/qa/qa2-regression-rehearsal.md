@@ -25,15 +25,21 @@ Status evidence harus salah satu dari:
 
 ## Regression gate saat ini
 
-Workflow .github/workflows/ci.yml adalah sumber perintah CI:
+Workflow [CI](../../.github/workflows/ci.yml) adalah sumber perintah saat ini.
+Gunakan `uv` versi yang dipin pada [pyproject.toml](../../pyproject.toml)
+(0.13.15 pada revisi ini), dari clean checkout dengan Python 3.11:
 
 ~~~bash
-python -m pip install -e ".[dev]"
-pytest
-ruff check .
+uv sync --locked --python 3.11
+uv run --locked python -m pytest
+uv run --locked ruff check .
 ~~~
 
-Run CI pada main yang menjadi dasar dokumen ini:
+Extra `pip install -e ".[dev]"` tetap tersedia untuk kompatibilitas, tetapi
+bukan recipe CI terkunci. Penyiapan dependency dapat memerlukan jaringan package
+registry sesuai kebijakan; test lokal/fake setelah sync tidak menghubungi provider.
+
+Baseline historis (104 tes, sebelum migrasi uv):
 
 - commit [38da376e98af07518efb8025e51a805369a7a4b4](https://github.com/yuyun-codeup/mandor-staging/commit/38da376e98af07518efb8025e51a805369a7a4b4);
 - post-merge push [run #238](https://github.com/yuyun-codeup/mandor-staging/actions/runs/50641920679) berstatus **success** (104 tests + Ruff);
@@ -79,7 +85,7 @@ Sebelum memilih target dan jendela, lihat [kartu keputusan operator](../operatio
    version, operator, environment identifier, dan alasan rehearsal. Pastikan
    provider nyata, public publish, autonomous merge, dan live credential route
    masih disabled.
-2. **Preflight.** Jalankan pytest dan ruff check . pada clean checkout.
+2. **Preflight.** Jalankan recipe regression uv terkunci di atas pada clean checkout.
    Periksa readiness, migration version, backup window, emergency brake, serta
    repository/capability allowlist. Jika salah satu tidak sehat, jangan lanjut.
 3. **Crash/UNKNOWN.** Gunakan fake/local runner atau staging sandbox yang
@@ -98,8 +104,11 @@ Sebelum memilih target dan jendela, lihat [kartu keputusan operator](../operatio
    referensi dummy yang hilang dan route fail-closed. Jangan menghubungi secret
    manager, membaca nilai key, merevoke, atau merotasi credential nyata.
    Aksi credential nyata memerlukan izin dan prosedur terpisah.
-8. **Contention.** Jalankan matrix worker count dan command mix dari
-   docs/operations/sqlite-contention-evidence.md. Simpan hanya aggregate
+8. **Contention.** Sebelum workload, verifikasi provenance build SQLite sesuai
+   #53 dan kondisi database filesystem, host akses, serta pengaturan efektif
+   pada koneksi aplikasi sesuai [protokol contention](../operations/sqlite-contention-evidence.md#reproducible-rehearsal).
+   Jika belum terverifikasi, tahan matrix. Jalankan matrix worker count dan
+   command mix yang sudah disetujui. Simpan hanya aggregate
    counts/latency/error/recovery, bukan payload, prompt, atau secret.
 9. **Closeout.** Hentikan semua claim/publish yang masih ambigu, isi evidence
    record, minta reviewer menilai stop conditions, dan tautkan hasil ke #12.

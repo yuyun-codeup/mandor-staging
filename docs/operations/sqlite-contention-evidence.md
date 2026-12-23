@@ -9,8 +9,15 @@ data rather than a guessed threshold.
 
 Run from an isolated staging checkout with no provider/network dependency:
 
-1. Prepare a disposable SQLite database and create one project with representative
-   task/run/attempt/job/outbox rows.
+1. Before timing, identify the actual staging database filesystem/mount and
+   confirm all processes accessing that database are on one host. SQLite
+   [WAL does not support a network filesystem](https://www.sqlite.org/wal.html#overview).
+   Record the actual application connection's `journal_mode`, `synchronous`,
+   `busy_timeout`, SQLite version and source ID; verify the build provenance
+   against #53. If filesystem, host access, or provenance is unknown or
+   incompatible with WAL, hold the matrix; a temporary fixture cannot prove
+   the staging mount. Prepare a new disposable rehearsal database on the
+   approved target with representative task/run/attempt/job/outbox rows.
 2. Start N writer workers (N = 1, 2, 4, 8, 16) that each execute the same
    command mix for a fixed 5-minute window:
    - short immediate transaction inserting/updating a task or job;
@@ -24,6 +31,18 @@ Run from an isolated staging checkout with no provider/network dependency:
 5. Export only aggregate evidence: operation count, p50/p95/p99 latency,
    contention error rate, retry rate, WAL/database size, recovery completion, and
    test commit SHA. Do not export payloads, prompts, or secrets.
+
+## Scope of recovery evidence
+
+The current application store sets WAL with `synchronous=NORMAL`. SQLite
+[documents](https://www.sqlite.org/pragma.html#pragma_synchronous) that an
+acknowledged transaction in this mode may be rolled back after a system crash
+or power failure. Worker/process restart and fixture reopen do not test that
+class. Record measured process recovery time separately from the acceptable
+loss of acknowledged records under host failure (owner decision; not inferred
+from this test). If durability settings or storage must change, review and
+benchmark the chosen exact configuration separately. Do not reuse the latency
+numbers or claim host-failure evidence from this rehearsal.
 
 ## Decision thresholds (provisional)
 
@@ -45,7 +64,10 @@ rehearsal, and an owner.
 
 - Run ID / commit SHA:
 - Date window / operator:
-- SQLite version / journal mode / busy timeout:
+- Actual application SQLite version / source ID / verified build provenance:
+- Database filesystem/mount and single-host access verification:
+- Effective journal mode / synchronous / busy timeout:
+- Recovery failure class / acceptable acknowledged-record loss (owner decision, if set):
 - Worker counts and command mix:
 - p50 / p95 / p99 transaction latency:
 - lock/busy errors and retry rate:
