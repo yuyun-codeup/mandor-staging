@@ -17,13 +17,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
-
 from check_local_operator_desk import launcher
 from mandor.plugins import PluginPrincipal, PluginRegistry, catalog_manifest
 from mandor.project_access import ProjectAccessController, Role
 from mandor.specify.runtime import SpecifyWorkflows
 from mandor.storage.sqlite import SQLiteStore
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/specify/workflow.yml"
