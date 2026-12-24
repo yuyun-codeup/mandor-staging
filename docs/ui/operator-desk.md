@@ -60,6 +60,66 @@ rm "$DEMO_ROOT/desk/operator-sample.sqlite"
 rmdir "$DEMO_ROOT/desk" "$DEMO_ROOT"
 ```
 
+
+## Coba ReUI + Specify dalam satu preview
+
+Untuk mencoba **empat tampilan ReUI bersama simulasi Specify yang project-bound**, buat tiga
+store sintetis baru. Jangan membuat direktori tujuan lebih dulu:
+
+~~~~sh
+DEMO_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/mandor-joined.XXXXXX")"
+uv run --locked python -m mandor.dashboard.joined_sample --output-dir "$DEMO_ROOT/joined"
+~~~~
+
+Perintah ini hanya membuat direktori baru mode `0700` dengan tiga file mode `0400`:
+
+- `core.sqlite`: project dan run sintetis yang sama dengan store lain;
+- `plugins.sqlite`: registry terpisah dengan plugin `specify` **enabled**;
+- `specify.sqlite`: workflow Spec Kit yang terikat pada run `private-paused-run`, berhenti di
+  gate `review-spec` dengan keputusan `HOLD`.
+
+Semua file berformat rollback-journal, tanpa `-wal`, `-shm` atau `-journal`, dan tidak ada
+file atau symlink yang sudah ada yang boleh ditimpa. Data ini `synthetic-local-only`; tidak
+ada provider, network, credential, agent, shell, publish atau deploy. Fake evidence ini bukan
+bukti staging atau izin rilis.
+
+Gunakan **aset UI yang dibangun dari SHA yang sama** dengan checkout Python. Untuk build dari
+checkout tersebut:
+
+~~~~sh
+(cd ui/dashboard/reui-preview && npm ci --ignore-scripts && \
+  npm exec --offline -- vite build --config vite.local.config.mjs)
+ASSETS="$PWD/ui/dashboard/reui-preview/dist-local"
+test "$(cat "$ASSETS/source-revision.txt")" = "$(git rev-parse HEAD)" &&
+  (cd "$ASSETS" && shasum -a 256 -c MANIFEST.sha256)
+~~~~
+
+Atau unduh ZIP aplikasi `mandor-operator-assets-<run>-<attempt>` dari run hijau tepercaya,
+bukan arsip screenshot `local-operator-desk-…`; cocokkan `source-revision.txt` dan
+`MANIFEST.sha256` sebelum dipakai. Wheel Python dan aset browser adalah artefak terpisah,
+tetapi keduanya harus berasal dari SHA aplikasi yang sama.
+
+Jalankan launcher dengan ketiga store secara eksplisit:
+
+~~~~sh
+uv run --locked python -m mandor.dashboard \
+  --database "$DEMO_ROOT/joined/core.sqlite" \
+  --plugin-state "$DEMO_ROOT/joined/plugins.sqlite" \
+  --specify-state "$DEMO_ROOT/joined/specify.sqlite" \
+  --project private-owner-scope --role operator --assets "$ASSETS"
+~~~~
+
+`--plugin-state` dan `--specify-state` hanya membaca salinan tersegel yang dipilih operator.
+Jika registry disabled, project/run berbeda, atau salah satu binding tidak cocok, hasil
+Specify disembunyikan fail-closed; dashboard tidak mengganti data dengan fixture lain.
+Tampilan Specify yang muncul hanya simulasi enam langkah; gate tetap `HOLD` dan
+`publish_authorized=false`. Hentikan dengan Ctrl+C. Hapus hanya direktori baru yang dibuat:
+
+~~~~sh
+rm "$DEMO_ROOT/joined/"*.sqlite
+rmdir "$DEMO_ROOT/joined" "$DEMO_ROOT"
+~~~~
+
 ## Siapkan backup, bukan database live
 
 1. Siapkan **salinan baru dan konsisten** dengan prosedur backup operator, misalnya [SQLite Online Backup API](https://sqlite.org/backup.html), ke direktori privat (mode 0700) milikmu. Jangan menyalin file utama dari database live memakai `cp`: transaksi committed bisa masih berada di [WAL](https://sqlite.org/wal.html#read_only_databases). Jangan menghapus file pendamping untuk memaksa kelulusan.
