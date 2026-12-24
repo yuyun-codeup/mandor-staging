@@ -193,10 +193,15 @@ def _build_plugin_and_specify(
 
 def _publish(sealed: Path, destination: Path) -> tuple[Path, os.stat_result]:
     """Publish exactly one newly-created hardlink, preserving the sealed inode."""
-    os.link(sealed, destination, follow_symlinks=False)
-    identity = os.lstat(destination)
-    if not stat.S_ISREG(identity.st_mode) or stat.S_IMODE(identity.st_mode) != 0o400:
-        raise Unavailable
+    try:
+        os.link(sealed, destination, follow_symlinks=False)
+        identity = os.lstat(destination)
+        if not stat.S_ISREG(identity.st_mode) or stat.S_IMODE(identity.st_mode) != 0o400:
+            raise Unavailable
+    except BaseException:
+        with suppress(OSError):
+            destination.unlink()
+        raise
     return destination, identity
 
 
