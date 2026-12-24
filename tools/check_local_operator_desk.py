@@ -41,7 +41,7 @@ VIEWS = (
 
 
 @contextmanager
-def launcher(database, role, plugin=None, *, project=PROJECT):
+def launcher(database, role, plugin=None, *, project=PROJECT, specify=None):
     with subprocess.Popen(
         [
             sys.executable,
@@ -56,6 +56,7 @@ def launcher(database, role, plugin=None, *, project=PROJECT):
             "--assets",
             str(ROOT / "ui/dashboard/reui-preview/dist-local"),
             *(["--plugin-state", str(plugin)] if plugin else []),
+            *(["--specify-state", str(specify)] if specify else []),
         ],
         stdout=subprocess.PIPE,
         text=True,
