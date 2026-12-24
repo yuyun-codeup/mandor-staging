@@ -15,12 +15,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
-
 from mandor.dashboard._sample_data import PROJECT, RESTRICTED_MARKER
 from mandor.dashboard.sample import SAMPLE_FILENAME
 from mandor.plugins import PluginPrincipal, PluginRegistry, catalog_manifest
 from mandor.project_access import ProjectAccessController, Role
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWS = (
