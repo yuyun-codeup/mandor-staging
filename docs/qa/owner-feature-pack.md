@@ -146,3 +146,14 @@ dan promosi, gunakan [kartu keputusan operator](../operations/operator-rehearsal
 Lihat [roadmap #2](https://github.com/yuyun-codeup/mandor-staging/issues/2)
 untuk cakupan keseluruhan. Paket menguji bagian sintetis yang sudah memiliki
 jalur executable; bukan klaim semua issue #2 selesai.
+
+
+## Visual proof for the joined Specify desk
+
+The `local-operator-desk` artifact also contains `joined-specify/manifest.json`.
+Its Chromium evidence uses the canonical three-store fixture (core, enabled plugin
+registry, and Specify workflow state) through the same loopback ReUI launcher as
+the operator. The enabled control shows all six persisted Specify steps, while a
+disabled binding and a foreign project are denied before any step data is shown.
+This is synthetic, local-only evidence: it does not certify a staging provider,
+production readiness, publish, or release.
