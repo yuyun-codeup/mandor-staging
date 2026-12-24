@@ -8,7 +8,6 @@ provider, or enables an authority-bearing dashboard operation.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sqlite3
 import stat

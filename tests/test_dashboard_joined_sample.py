@@ -14,6 +14,7 @@ import pytest
 from mandor.dashboard.joined_sample import STORE_NAMES, create_joined_sample
 from mandor.dashboard.snapshot import SealedSnapshot, Unavailable
 
+
 def _read_only(path):
     return closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True))
 
