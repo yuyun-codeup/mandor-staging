@@ -62,6 +62,7 @@ def test_plan_requires_reviewed_primary_and_keeps_dependencies_read_only():
         )
 
     assert PLAN.publish_authorized is False
+    assert PLAN.lock_order == ("fixture-app",)
     assert PLAN.steps[0].repository_key == "fixture-app"
 
 
@@ -74,6 +75,7 @@ def test_success_requires_ordered_steps_and_never_authorizes_publish():
     assert safe["publish_authorized"] is False
     assert safe["external_effects"] is False
     assert safe["provider_invoked"] is False
+    assert safe["lock_order"] == ["fixture-app"]
 
     out_of_order = simulate(PLAN, TOPOLOGY, (SECOND, FIRST))
     assert out_of_order.phase is PublishPhase.PARTIAL
