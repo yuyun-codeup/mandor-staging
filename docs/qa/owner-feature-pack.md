@@ -1,6 +1,6 @@
 # Paket uji fitur pemilik Mandor (#134)
 
-Jalankan **18 grup** pada checkout bersih: 13 grup fixture baseline dan 5 grup baru untuk #163–#168, bukan uji provider nyata atau
+Jalankan **19 grup** pada checkout bersih: 13 grup fixture baseline dan 5 grup baru untuk #163–#168, bukan uji provider nyata atau
 persetujuan rilis. Untuk membuka dashboard interaktif tanpa menjalankan
 seluruh paket tes, ikuti [panduan preview ReUI pemilik](../owner-preview.md). Paket memakai kembali perintah pemilik dan tes fitur yang sudah ada, bukan menggantinya dengan mock baru. Gunakan checkout bersih, Python 3.11, dan uv versi yang dipin di `pyproject.toml`.
 Paket dijalankan pada host **POSIX** (Linux/macOS), bukan Windows native.
@@ -69,13 +69,14 @@ selesai. Ctrl+C menghentikan grup proses yang dimulai oleh paket pada host POSIX
 | `local-operator-desk` | Dashboard ReUI proyek #165 | Chromium lewat launcher loopback pada snapshot SQLite tertutup/tersegel: operator melihat detail, worker ditolak tanpa DOM berisi data; registry plugin terpasang; empat screenshot terikat SHA. Tes gabungan juga menghubungkan snapshot core + registry + run Specify yang terjeda, cek enam status langkah untuk run/proyek cocok, tolak binding nonaktif dan proyek lain tanpa raw ID/prompt | Database live, akses perangkat fisik, persetujuan produksi; UI dijalankan dari **checkout**, bukan aset wheel |
 | `orca-recorded` | Plugin Orca #166 | CLI sintetis dan impor snapshot terekam berlingkup, penolakan symlink, proyeksi tanpa path/nama asli | Bukan sesi desktop Orca asli, proses Codex, shell, provider atau terminal remote |
 | `specify-workflow` | Specify / GitHub Spec Kit #167 | Fixture SDD upstream tak diubah, import/export kanonik, run disematkan ke fingerprint/config, gate pause/resume setelah reopen, replay dan keputusan bersamaan | Empat fase **simulasi** dan dua keputusan manusia fiktif, bukan agent yang mengeksekusi langkah. Validator Python upstream terpin diuji dalam workflow Specify terpisah, bukan klaim menjalankan workflow upstream |
+| `integrated-wave` | Integrasi lintas #28/#29/#30/#32/#34 dan #188 | Satu matrix menguji durable project scope, topology/UNKNOWN, policy HOLD, object retention/hold, queue backpressure, scale HOLD/continue, serta batas publish | Semua hasil tetap synthetic-only; staging, provider, desktop Orca, publish, deploy, dan release sign-off tetap pending |
 
 Lima grup baru menjalankan node pytest dengan nama tetap: parameter yang
 ada ikut dihitung, tetapi file penuh tidak diulang. Nama node muncul dalam
 `named_witnesses` jika validasi JUnit berhasil. Jalankan satu contoh tanpa
 browser: `uv run --locked python tools/run_owner_feature_tests.py --feature orca-recorded`.
-Contoh `queue` sendiri: 1 lulus/17 tidak dipilih (**bukan** 18 lulus);
-paket lengkap harus 18 lulus/0 dilewati. Berapa pun hasilnya, status tetap
+Contoh `queue` sendiri: 1 lulus/18 tidak dipilih (**bukan** 19 lulus);
+paket lengkap harus 19 lulus/0 dilewati. Berapa pun hasilnya, status tetap
 `HOLD`, tanpa izin merge/publish atau kontak provider.
 
 Opsi `--evidence-dir` menerima direktori **baru di luar checkout**. Jika
