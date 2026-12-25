@@ -76,8 +76,8 @@ def test_success_requires_ordered_steps_and_never_authorizes_publish():
     assert safe["provider_invoked"] is False
 
     out_of_order = simulate(PLAN, TOPOLOGY, (SECOND, FIRST))
-    assert out_of_order.phase is PublishPhase.SUCCEEDED
-    assert out_of_order.committed_steps == 2
+    assert out_of_order.phase is PublishPhase.PARTIAL
+    assert out_of_order.committed_steps == 1
     assert out_of_order.transitions[1].reason == "unexpected_step"
 
 
