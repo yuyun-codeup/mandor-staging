@@ -76,9 +76,9 @@ jobs:
           assert full["github_run_attempt"] == selected["github_run_attempt"] == os.environ["GITHUB_RUN_ATTEMPT"]
           assert full["run_id"] != selected["run_id"]
           assert selected["selected_checks_passed"] and not selected["implemented_fixture_pack_complete"]
-          assert full["summary"] == {"passed": 18, "failed": 0, "skipped": 0}
+          assert full["summary"] == {"passed": 19, "failed": 0, "skipped": 0}
           assert full["implemented_fixture_pack_complete"]
-          assert selected["summary"] == {"passed": 1, "failed": 0, "skipped": 17}
+          assert selected["summary"] == {"passed": 1, "failed": 0, "skipped": 18}
           full_queue = next(item for item in full["results"] if item["feature"] == "queue")
           assert [item for item in selected["results"] if item["status"] == "passed"] == [full_queue]
           assert 139 in full_queue["issues"]
