@@ -350,10 +350,7 @@ def _fixture_plan() -> tuple[PublishPlan, ReviewedTopology]:
     topology = ReviewedTopology("fixture-project", "fixture-v1", (primary, dependency))
     plan = PublishPlan(
         topology,
-        (
-            PublishStep(primary.key, primary.head, "c" * 40),
-            PublishStep(primary.key, "c" * 40, "d" * 40),
-        ),
+        (PublishStep(primary.key, primary.head, "c" * 40),),
     )
     return plan, topology
 
@@ -365,18 +362,17 @@ def main() -> int:
         return 2
     plan, topology = _fixture_plan()
     first = PublishEvent(PublishAction.COMMIT, topology, 1, CommitOutcome.APPLIED)
-    second = PublishEvent(PublishAction.COMMIT, topology, 2, CommitOutcome.APPLIED)
-    ambiguous = PublishEvent(PublishAction.COMMIT, topology, 2, CommitOutcome.AMBIGUOUS)
+    ambiguous = PublishEvent(PublishAction.COMMIT, topology, 1, CommitOutcome.AMBIGUOUS)
     reconciled = PublishEvent(
-        PublishAction.RECONCILE, topology, 2, head=plan.steps[1].target_head
+        PublishAction.RECONCILE, topology, 1, head=plan.steps[0].target_head
     )
     rollback = PublishEvent(PublishAction.ROLLBACK, topology, head=plan.steps[0].target_head)
     drift = replace(topology, repositories=(topology.repositories[0], replace(
         topology.repositories[1], head="e" * 40
     )))
     reports = {
-        "success": simulate(plan, topology, (first, second)),
-        "unknown": simulate(plan, topology, (first, ambiguous, reconciled)),
+        "success": simulate(plan, topology, (first,)),
+        "unknown": simulate(plan, topology, (ambiguous, reconciled)),
         "rollback": simulate(plan, topology, (first, rollback)),
         "drift": simulate(plan, drift, (first, second)),
     }
