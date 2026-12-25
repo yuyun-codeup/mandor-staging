@@ -27,6 +27,7 @@ from mandor.object_storage import (
     ArtifactStateError,
     ArtifactStoreError,
     FakeObjectStorage,
+    ObjectStorage,
 )
 
 _SCHEMA = "mandor.fixture-artifact-batch"
@@ -173,7 +174,7 @@ def _run_batch(
 
 
 def migrate_batch(
-    project: str, source: LocalArtifactStore, target: FakeObjectStorage, manifest: bytes
+    project: str, source: LocalArtifactStore, target: ObjectStorage, manifest: bytes
 ) -> dict:
     """Validate the entire manifest, then copy each entry without deleting source."""
     items = _parse(manifest, project)
@@ -196,7 +197,7 @@ def migrate_batch(
     return _run_batch("migrate", items, migrate)
 
 
-def restore_batch(project: str, source: FakeObjectStorage, manifest: bytes) -> dict:
+def restore_batch(project: str, source: ObjectStorage, manifest: bytes) -> dict:
     """Check or restore each entry into fresh local temporary storage, never into the source."""
     items = _parse(manifest, project)
 
