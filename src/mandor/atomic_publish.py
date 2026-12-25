@@ -97,7 +97,7 @@ class PublishPlan:
         if not isinstance(self.policy, PublishPolicy):
             raise TypeError("invalid_publish_policy")
         by_key = {pin.key: pin for pin in self.reviewed.repositories}
-        seen: set[str] = set()
+        seen: set[tuple[str, str, str]] = set()
         previous_head = None
         for step in self.steps:
             pin = by_key.get(step.repository_key)
@@ -105,13 +105,14 @@ class PublishPlan:
                 raise ValueError("unreviewed_publish_target")
             if pin.role is not RepositoryRole.PRIMARY:
                 raise ValueError("dependency_publish_forbidden")
-            if step.repository_key in seen:
+            identity = (step.repository_key, step.expected_head, step.target_head)
+            if identity in seen:
                 raise ValueError("duplicate_publish_target")
             if step.expected_head != pin.head:
                 raise ValueError("reviewed_head_mismatch")
             if previous_head is not None and step.expected_head != previous_head:
                 raise ValueError("publish_chain_mismatch")
-            seen.add(step.repository_key)
+            seen.add(identity)
             previous_head = step.target_head
 
     @property
@@ -350,7 +351,10 @@ def _fixture_plan() -> tuple[PublishPlan, ReviewedTopology]:
     topology = ReviewedTopology("fixture-project", "fixture-v1", (primary, dependency))
     plan = PublishPlan(
         topology,
-        (PublishStep(primary.key, primary.head, "c" * 40),),
+        (
+            PublishStep(primary.key, primary.head, "c" * 40),
+            PublishStep(primary.key, "c" * 40, "d" * 40),
+        ),
     )
     return plan, topology
 
@@ -362,19 +366,20 @@ def main() -> int:
         return 2
     plan, topology = _fixture_plan()
     first = PublishEvent(PublishAction.COMMIT, topology, 1, CommitOutcome.APPLIED)
-    ambiguous = PublishEvent(PublishAction.COMMIT, topology, 1, CommitOutcome.AMBIGUOUS)
+    second = PublishEvent(PublishAction.COMMIT, topology, 2, CommitOutcome.APPLIED)
+    ambiguous = PublishEvent(PublishAction.COMMIT, topology, 2, CommitOutcome.AMBIGUOUS)
     reconciled = PublishEvent(
-        PublishAction.RECONCILE, topology, 1, head=plan.steps[0].target_head
+        PublishAction.RECONCILE, topology, 2, head=plan.steps[1].target_head
     )
     rollback = PublishEvent(PublishAction.ROLLBACK, topology, head=plan.steps[0].target_head)
     drift = replace(topology, repositories=(topology.repositories[0], replace(
         topology.repositories[1], head="e" * 40
     )))
     reports = {
-        "success": simulate(plan, topology, (first,)),
-        "unknown": simulate(plan, topology, (ambiguous, reconciled)),
+        "success": simulate(plan, topology, (first, second)),
+        "unknown": simulate(plan, topology, (first, ambiguous, reconciled)),
         "rollback": simulate(plan, topology, (first, rollback)),
-        "drift": simulate(plan, drift, (first,)),
+        "drift": simulate(plan, drift, (first, second)),
     }
     print(json.dumps({name: report.safe_dict() for name, report in reports.items()}, sort_keys=True))
     return 0
