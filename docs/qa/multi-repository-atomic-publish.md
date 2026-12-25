@@ -8,9 +8,9 @@ network request, membaca credential, atau memberi izin publish.
 
 - ReviewedTopology berisi satu repository primary dan dependency yang read-only.
   Setiap repository dipin dengan ref dan full object ID.
-- PublishPlan hanya dapat menargetkan primary, memakai immutable ordered steps, dan
-  menolak target dependency, pin drift, duplicate step, dan chain yang tidak
-  konsisten.
+- PublishPlan hanya dapat menargetkan primary, memakai immutable ordered steps,
+  mengekspos lock_order leksikografis yang deterministik, dan menolak target
+  dependency, pin drift, duplicate step, dan chain yang tidak konsisten.
 - PublishPolicy.HUMAN_REVIEW_ONLY adalah default. publish_authorized selalu false;
   simulator bukan approval dan bukan provider pilot.
 - PublishEvent hanya record hasil dari fixture: applied, rejected, atau ambiguous.
