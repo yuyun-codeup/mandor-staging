@@ -498,10 +498,13 @@ class DurableProjectAccessController:
             if row is None:
                 raise AccessDeniedError("unknown_project")
             if int(row["current"]) + amount > int(row["limit_value"]):
+                # Commit the denial audit before raising; the surrounding write
+                # transaction would otherwise roll it back with the exception.
                 self._audit(
                     project, actor, self._member_role(project, actor),
                     f"quota:{quota}", False, "quota_exceeded"
                 )
+                self._connection.commit()
                 raise QuotaExceededError("quota_exceeded")
             new_value = int(row["current"]) + amount
             self._connection.execute(
