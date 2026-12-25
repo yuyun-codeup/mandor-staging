@@ -9,8 +9,8 @@ import pytest
 from mandor.atomic_publish import (
     CommitOutcome,
     PublishAction,
-    PublishPhase,
     PublishEvent,
+    PublishPhase,
     PublishPlan,
     PublishStep,
     simulate,
