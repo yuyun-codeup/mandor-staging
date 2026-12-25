@@ -1,0 +1,41 @@
+name: Release governance fixture
+
+on:
+  push:
+    paths:
+      - "src/mandor/release_governance.py"
+      - "tests/test_release_governance.py"
+      - "docs/operations/release-governance-incident.md"
+      - ".github/workflows/release-governance-fixture.yml"
+  pull_request:
+    paths:
+      - "src/mandor/release_governance.py"
+      - "tests/test_release_governance.py"
+      - "docs/operations/release-governance-incident.md"
+      - ".github/workflows/release-governance-fixture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+          enable-cache: true
+      - name: Set up Python
+        run: uv python install 3.11
+      - name: Install locked environment
+        run: uv sync --locked
+      - name: Governance tests
+        run: uv run --locked pytest tests/test_release_governance.py
+      - name: Ruff
+        run: uv run --locked ruff check src/mandor/release_governance.py tests/test_release_governance.py
+      - name: CLI smoke
+        run: uv run --locked python -m mandor.release_governance
