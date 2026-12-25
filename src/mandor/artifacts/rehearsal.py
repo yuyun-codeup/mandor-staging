@@ -11,7 +11,7 @@ from mandor.object_storage import (
     ArtifactHandle,
     ArtifactIntegrityError,
     ArtifactNotFound,
-    FakeObjectStorage,
+    ObjectStorage,
 )
 
 
@@ -60,7 +60,7 @@ def read_source_fixture(
 def migrate_fixture(
     project_id: str,
     source: LocalArtifactStore,
-    target: FakeObjectStorage,
+    target: ObjectStorage,
     entry: FixtureManifestEntry,
 ) -> None:
     """Copy one verified reference from its project-specific local fixture store."""
@@ -78,7 +78,7 @@ def migrate_fixture(
 
 
 def verify_object_fixture_metadata(
-    project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
+    project_id: str, source: ObjectStorage, entry: FixtureManifestEntry
 ) -> ArtifactHandle:
     """Check finalized metadata without treating it as verified content."""
     if project_id != entry.project_id:
@@ -99,7 +99,7 @@ def verify_object_fixture_metadata(
 
 
 def read_object_fixture(
-    project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
+    project_id: str, source: ObjectStorage, entry: FixtureManifestEntry
 ) -> tuple[ArtifactHandle, bytes]:
     """Check finalized metadata, size and digest before handing back fixture content."""
     handle = verify_object_fixture_metadata(project_id, source, entry)
@@ -109,7 +109,7 @@ def read_object_fixture(
 
 
 def rehearse_restore(
-    project_id: str, source: FakeObjectStorage, entry: FixtureManifestEntry
+    project_id: str, source: ObjectStorage, entry: FixtureManifestEntry
 ) -> FixtureManifestEntry:
     """Restore a finalized blob and its reference into a new, disposable local store."""
     ref = entry.artifact
