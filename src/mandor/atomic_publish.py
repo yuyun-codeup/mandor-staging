@@ -119,6 +119,11 @@ class PublishPlan:
     def publish_authorized(self) -> bool:
         return False
 
+    @property
+    def lock_order(self) -> tuple[str, ...]:
+        """Return a stable lexical lock order for future multi-target adapters."""
+        return tuple(sorted({step.repository_key for step in self.steps}))
+
     def observed_matches(self, observed: ReviewedTopology) -> bool:
         try:
             self.reviewed.plan_reads(observed)
@@ -202,6 +207,7 @@ class PublishReport:
     rolled_back_steps: int
     transitions: tuple[PublishTransition, ...]
     policy: PublishPolicy
+    lock_order: tuple[str, ...]
 
     def safe_dict(self) -> dict[str, object]:
         return {
@@ -213,6 +219,7 @@ class PublishReport:
             "unresolved_change": self.unresolved_change,
             "rolled_back_steps": self.rolled_back_steps,
             "policy": self.policy.value,
+            "lock_order": list(self.lock_order),
             "publish_authorized": False,
             "external_effects": False,
             "network_used": False,
@@ -339,6 +346,7 @@ def simulate(
         rolled_back_steps=state.rolled_back,
         transitions=tuple(history),
         policy=plan.policy,
+        lock_order=plan.lock_order,
     )
 
 
