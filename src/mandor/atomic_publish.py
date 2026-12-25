@@ -374,7 +374,7 @@ def main() -> int:
         "success": simulate(plan, topology, (first,)),
         "unknown": simulate(plan, topology, (ambiguous, reconciled)),
         "rollback": simulate(plan, topology, (first, rollback)),
-        "drift": simulate(plan, drift, (first, second)),
+        "drift": simulate(plan, drift, (first,)),
     }
     print(json.dumps({name: report.safe_dict() for name, report in reports.items()}, sort_keys=True))
     return 0
