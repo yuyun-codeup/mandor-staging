@@ -250,10 +250,11 @@ def _rejected(state: _State) -> _State:
 
 
 def _apply_event(plan: PublishPlan, state: _State, event: PublishEvent) -> tuple[_State, str]:
+    if state.phase is PublishPhase.BLOCKED:
+        return state, "blocked_no_change"
     if state.phase in (
         PublishPhase.SUCCEEDED,
         PublishPhase.ROLLED_BACK,
-        PublishPhase.BLOCKED,
         PublishPhase.HOLD,
     ):
         return state, "terminal_no_change"
