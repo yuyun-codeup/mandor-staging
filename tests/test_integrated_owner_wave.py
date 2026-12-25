@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from mandor.atomic_publish import (
     CommitOutcome,
     PublishAction,
@@ -26,7 +25,6 @@ from mandor.project_access import (
 from mandor.queue_capacity import CapacityReason, QueueCapacityLimits, QueueCapacityPolicy
 from mandor.repo_topology import RepositoryPin, RepositoryRole, ReviewedTopology
 from mandor.scale_decision import ScaleDecision, ScaleDecisionEvaluator, ScaleWindow
-
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 HEAD = "a" * 40
