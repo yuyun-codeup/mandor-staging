@@ -125,6 +125,16 @@ FEATURES = {
          ("test_specify_runtime", "test_concurrent_verdict_exactly_once_across_connections")),
         named_only=True,
     ),
+    "integrated-wave": Feature(
+        (28, 29, 30, 32, 34, 163, 164, 165, 166, 167, 168, 188),
+        ("test_integrated_owner_wave",),
+        (
+            ("test_integrated_owner_wave", "test_integrated_owner_wave_preserves_safe_boundaries"),
+            ("test_integrated_owner_wave", "test_integrated_owner_wave_projects_artifacts_queue_and_scale"),
+            ("test_integrated_owner_wave", "test_integrated_owner_wave_rejects_foreign_scope_and_drift"),
+        ),
+        named_only=True,
+    ),
 }
 
 # Intentionally not selected by the runner: nothing here is reported as a pass.
