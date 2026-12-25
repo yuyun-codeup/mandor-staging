@@ -429,6 +429,8 @@ class LocalObjectStorage:
             raise ValueError("object storage root must be a real directory")
         self._objects_root = self._root / "objects"
         self._objects_root.mkdir(mode=0o700, exist_ok=True)
+        if not self._objects_root.is_dir() or self._objects_root.is_symlink():
+            raise ValueError("object storage objects path must be a real directory")
         self._database = self._root / "metadata.sqlite"
         with self._connection() as connection:
             connection.executescript(self._SCHEMA)
