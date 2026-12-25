@@ -108,7 +108,7 @@ class PublishPlan:
             identity = (step.repository_key, step.expected_head, step.target_head)
             if identity in seen:
                 raise ValueError("duplicate_publish_target")
-            if step.expected_head != pin.head:
+            if previous_head is None and step.expected_head != pin.head:
                 raise ValueError("reviewed_head_mismatch")
             if previous_head is not None and step.expected_head != previous_head:
                 raise ValueError("publish_chain_mismatch")
