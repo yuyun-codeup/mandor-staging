@@ -10,6 +10,7 @@ from mandor.atomic_publish import (
     CommitOutcome,
     PublishAction,
     PublishPhase,
+    PublishEvent,
     PublishPlan,
     PublishStep,
     simulate,
@@ -68,7 +69,7 @@ def test_integrated_owner_wave_preserves_safe_boundaries(tmp_path):
         plan,
         topology,
         (
-            __import__("mandor.atomic_publish", fromlist=["PublishEvent"]).PublishEvent(
+            PublishEvent(
                 PublishAction.COMMIT,
                 topology,
                 1,
@@ -171,7 +172,7 @@ def test_integrated_owner_wave_rejects_foreign_scope_and_drift(tmp_path):
             ),
         ),
     )
-    event = __import__("mandor.atomic_publish", fromlist=["PublishEvent"]).PublishEvent(
+    event = PublishEvent(
         PublishAction.COMMIT,
         drifted,
         1,
