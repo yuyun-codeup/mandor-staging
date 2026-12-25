@@ -8,12 +8,11 @@ production side effects.
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 
 class Role(str, Enum):
@@ -338,7 +337,7 @@ class DurableProjectAccessController:
         """Close the durable controller connection."""
         self._connection.close()
 
-    def __enter__(self) -> "DurableProjectAccessController":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -593,7 +592,7 @@ class DurableProjectAccessController:
         usage = snapshot.get("usage")
         members = snapshot.get("members")
         if not isinstance(policy, dict) or not isinstance(usage, dict) or not isinstance(members, list):
-            raise ValueError("malformed project snapshot")
+            raise TypeError("malformed project snapshot")
         required_policy = {
             "project_id", "max_concurrency", "max_artifact_bytes",
             "max_retention_seconds", "max_queue_depth"
@@ -643,7 +642,7 @@ class DurableProjectAccessController:
             )
             for member in members:
                 if not isinstance(member, dict):
-                    raise ValueError("malformed project member")
+                    raise TypeError("malformed project member")
                 actor = _scope(member.get("actor_id"), "actor_id")
                 role = _role(member.get("role"))
                 self._connection.execute(
