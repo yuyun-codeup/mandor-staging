@@ -1,0 +1,44 @@
+name: Fixture provider pilot handoff
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor/**"
+      - "tests/test_provider_pilot.py"
+      - "tests/test_recorded_runner_pilot.py"
+      - "docs/qa/provider-pilot-handoff.md"
+      - ".github/workflows/provider-pilot.yml"
+      - ".github/actions/locked-python/**"
+      - "pyproject.toml"
+      - "uv.lock"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/mandor/**"
+      - "tests/test_provider_pilot.py"
+      - "tests/test_recorded_runner_pilot.py"
+      - "docs/qa/provider-pilot-handoff.md"
+      - ".github/workflows/provider-pilot.yml"
+      - ".github/actions/locked-python/**"
+      - "pyproject.toml"
+      - "uv.lock"
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/locked-python
+      - name: Run provider pilot fixture
+        run: uv run --locked python -m mandor provider-pilot
+      - name: Run provider pilot tests
+        run: uv run --locked pytest tests/test_provider_pilot.py tests/test_recorded_runner_pilot.py
+      - name: Run Ruff
+        run: uv run --locked ruff check src tests
