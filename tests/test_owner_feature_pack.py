@@ -110,7 +110,7 @@ def test_git_environment_cannot_redirect_sha_or_archive(pack, tmp_path, monkeypa
 
 def test_queue_selects_only_one_named_concurrent_driver_witness(pack):
     feature = pack.FEATURES["queue"]
-    assert len(pack.FEATURES) == 18 and 139 in feature.issues
+    assert len(pack.FEATURES) == 19 and 139 in feature.issues
     assert feature.single_case == (
         "test_sqlite_contention_driver", "test_short_ci_entrypoint_reports_real_separate_writers_and_recovery",
     )
