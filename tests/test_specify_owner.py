@@ -92,3 +92,39 @@ def test_validator_refuses_other_doc_before_loading_upstream_and_requires_exact_
     monkeypatch.setattr(owner, "distribution", missing)
     with pytest.raises(SpecifyError, match="pinned_specify_required"):
         validate_upstream(flow)
+
+def test_final_revision_change_cannot_leave_first_receipt_or_marker(setup):
+    flow, opts, artifact = setup
+    revisions = iter([3, 4])
+    with pytest.raises(SpecifyError, match="binding_changed"):
+        checkpoints(flow, **{**opts, "current_revision": lambda: next(revisions)},
+                    step="specify", artifact=artifact)
+    assert list(opts["ledger"].iterdir()) == []
+
+
+def test_corrupt_later_row_cannot_leave_new_earlier_receipt(setup):
+    flow, opts, artifact = setup
+    damaged = opts["ledger"] / "phase-01.json"
+    damaged.write_text("{}")
+    with pytest.raises(SpecifyError, match="invalid_receipt"):
+        checkpoints(flow, **opts, step="specify", artifact=artifact)
+    assert list(opts["ledger"].iterdir()) == [damaged]
+    assert damaged.read_text() == "{}"
+
+
+def test_competing_first_receipts_never_mix_scopes(setup):
+    from concurrent.futures import ThreadPoolExecutor
+
+    flow, opts, artifact = setup
+
+    def record(project):
+        try:
+            return checkpoints(flow, **{**opts, "project": project}, step="specify",
+                               artifact=artifact)["project_id"]
+        except SpecifyError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        winners = [p for p in pool.map(record, ["project-one", "project-two"]) if p]
+    assert len(winners) == 1
+    assert checkpoints(flow, **{**opts, "project": winners[0]})["recorded"][0]["step"] == "specify"

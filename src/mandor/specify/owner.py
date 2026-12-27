@@ -98,42 +98,59 @@ def checkpoints(flow: ImportedWorkflow, *, project: str, run: str, revision: int
     bind = {"schema": "mandor.specify.owner.v1", "project_id": project, "run_id": run,
             "workflow_id": flow.workflow_id, "fingerprint": flow.fingerprint,
             "plugin_revision": revision}
-    marker = ledger / "binding.json"
     if current_revision() != revision:
         reject("binding_changed")
-    if marker.exists() or marker.is_symlink():
-        actual = read_json(marker)
-        if json.dumps(actual, sort_keys=True) != json.dumps(bind, sort_keys=True):
-            reject("ledger_binding_mismatch")
-    elif any(ledger.iterdir()):
-        reject("private_empty_ledger_required")
-    elif step is None:
-        reject("ledger_not_started")
+    # One immutable index per observed phase. The first receipt contains the complete
+    # binding, so a rejected first operation cannot leave a separate marker behind.
+    paths = {f"phase-{i:02d}.json": i for i in range(len(phases))}
+    found: dict[int, Path] = {}
+    with os.scandir(ledger) as entries:
+        for count, entry in enumerate(entries):
+            if count >= 64:
+                reject("invalid_ledger")
+            # Concurrent no-clobber writers can have one private temporary link.
+            if re.fullmatch(r"\.mandor-sandbox-[A-Za-z0-9_-]{8}", entry.name):
+                continue
+            index = paths.get(entry.name)
+            if index is None:
+                reject("invalid_receipt")
+            found[index] = ledger / entry.name
     records = []
-    gap = False
-    for name in phases:
-        path = ledger / f"phase-{name}.json"
-        if name == step and artifact is not None:
-            if gap:
-                reject("earlier_phase_missing")
-            digest, size = _artifact(artifact)
-            if current_revision() != revision:
-                reject("binding_changed")
-            _put(marker, bind)
-            _put(path, {**bind, "step": name, "sha256": digest, "bytes": size})
-        if not path.exists() and not path.is_symlink():
-            gap = True
-            continue
-        record = read_json(path)
-        if (gap or type(record) is not dict or record.keys() != bind.keys() | {"step","sha256","bytes"}
-                or any(type(record[k]) is not type(v) or record[k] != v for k, v in bind.items())
-                or record["step"] != name or type(record["sha256"]) is not str
+    if set(found) != set(range(len(found))):
+        reject("invalid_receipt")
+    for i in range(len(found)):
+        name = phases[i]
+        record = read_json(found[i])
+        if (type(record) is not dict or record.keys() != bind.keys() | {"step","sha256","bytes"}):
+            reject("invalid_receipt")
+        if any(type(record[k]) is not type(v) or record[k] != v for k, v in bind.items()):
+            reject("ledger_binding_mismatch")
+        if (record["step"] != name or type(record["sha256"]) is not str
                 or not re.fullmatch("[0-9a-f]{64}", record["sha256"])
                 or type(record["bytes"]) is not int or not 0 < record["bytes"] <= CAP):
             reject("invalid_receipt")
         records.append({"step": name, "sha256": record["sha256"], "bytes": record["bytes"]})
+    if step is None and not records:
+        reject("ledger_not_started")
+    append = None
+    if step is not None and artifact is not None:
+        index = phases.index(step)
+        if index > len(records):
+            reject("earlier_phase_missing")
+        digest, size = _artifact(artifact)
+        item = {"step": step, "sha256": digest, "bytes": size}
+        if index == len(records):
+            append = (ledger / f"phase-{index:02d}.json", {**bind, **item})
+            records.append(item)
+        elif item != records[index]:
+            reject("checkpoint_conflict")
+    # All earlier and later receipts have been validated. This last guard runs after
+    # consuming the selected file. No fallible validation takes place after the link:
+    # competing writers at this index either supplied the identical receipt or lose.
     if current_revision() != revision:
         reject("binding_changed")
+    if append:
+        _put(*append)
     return {**bind, "source": "operator_local_artifact", "recorded": records,
             "next_phase": phases[len(records)] if len(records) < len(phases) else None,
             "total_phases": len(phases), "steps_executed": 0, "gates_approved": 0,
