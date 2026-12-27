@@ -1,0 +1,92 @@
+# Satu tugas Mandor dengan coding provider nyata (sandbox)
+
+`mandor owner-task` adalah jalur **alternatif** dari perintah langsung
+`mandor codex run`: pilih satu saja, jangan menagih dua kali untuk task sama.
+Ini bukan daemon, auto-merge, atau job produksi. Mulai dengan Codex dan plugin
+`codex-cli`. Profil lain hanya tersedia bila builtin terkait sudah ada,
+diaktifkan dan dipin; tidak ada pengganti fake atau fallback ke model lain.
+
+## Buat scope dan jalankan secara terpisah
+
+Contoh Bash di klon Mandor yang sudah dipin. `uv run --locked mandor` dapat
+diganti `uvx --offline --from /abs/mandor-0.1.0-py3-none-any.whl mandor`.
+`uvx --offline` hanya mengatur pengambilan paket; **bukan** pemblokir jaringan
+untuk eksekusi provider. Gunakan sandbox POSIX, checkout Git mandiri terpisah
+berisi satu file yang boleh dikirim, kredensial sandbox khusus dan batas akun.
+Jangan masukkan credential dalam argumen, log, GitHub, chat, atau file repo.
+
+```bash
+umask 077
+PRIVATE=$(mktemp -d)
+STATE="$PRIVATE/task-state"; mkdir -m 700 "$STATE"
+PROJECT=sandbox; RUN=review-one
+PLUGIN=codex-cli; REGISTRY="$PRIVATE/plugins.sqlite"
+M=(uv run --locked mandor)
+"${M[@]}" plugins --db "$REGISTRY" --project "$PROJECT" install "$PLUGIN" --ref mode_ref=policy://operator/consent
+"${M[@]}" plugins --db "$REGISTRY" --project "$PROJECT" enable "$PLUGIN" --expected 1
+"${M[@]}" plugins --db "$REGISTRY" --project "$PROJECT" pin "$PLUGIN" --run "$RUN"
+```
+
+Pada store baru versi aktif umumnya 2; periksa hasil `plugins inspect`
+dan gunakan **revisi aktual**. Buat referensi kredensial satu kali: ekspor
+`MANDOR_CODEX_API_KEY` melalui secret manager lokal (bukan mengetik key ke history).
+Perintah berikut memverifikasi kunci lokal, tidak memanggil API:
+
+```bash
+ACCOUNT="$PRIVATE/account.json"
+"${M[@]}" owner-task bind-credential --project "$PROJECT" --provider codex --account-file "$ACCOUNT"
+REPO=/absolute/path/to/reviewed-sandbox-clone
+FILE=src/example.py
+REV=$(git -C "$REPO" rev-parse HEAD)
+SHA=$(git -C "$REPO" show "$REV:$FILE" | shasum -a 256 | cut -d ' ' -f 1)
+MODEL=gpt-REPLACE-WITH-APPROVED-MODEL
+PIN=(--state-dir "$STATE" --registry "$REGISTRY" --project "$PROJECT" --run "$RUN"
+     --provider codex --plugin-revision 2 --account-file "$ACCOUNT"
+     --checkout "$REPO" --commit "$REV" --file "$FILE" --sha256 "$SHA" --model "$MODEL")
+"${M[@]}" owner-task enqueue "${PIN[@]}"
+"${M[@]}" owner-task status --state-dir "$STATE" --project "$PROJECT" --run "$RUN"
+```
+
+`account.json` (0600) mengikat satu kunci dengan tantangan acak per
+project/provider; tidak berisi kunci mentah atau fingerprint global. Jangan
+bagikan file tersebut. Ini pin kredensial lokal, **bukan** verifikasi identitas
+akun/billing pada provider. Enqueue tidak membaca environment credential,
+tidak meminta model, dan mengatomikkan task, run, step, lease, attempt, job,
+audit serta outbox di database SQLite khusus. Job berjenis `owner_review`
+tidak dapat diambil antrean fake.
+
+**Hanya setelah** manusia meninjau blob Git, model, akun dan biaya, siapkan
+arsip Codex resmi sesuai panduan `mandor codex plan`. Perintah berikut
+dapat mengirim kode dan menimbulkan biaya:
+
+```bash
+"${M[@]}" owner-task execute "${PIN[@]}" --archive /absolute/path/to/pinned-codex.tar.gz \
+  --allow-provider --share-file --accept-cost
+"${M[@]}" owner-task status --state-dir "$STATE" --project "$PROJECT" --run "$RUN"
+```
+
+Lease/fence, pin plugin hidup dan reservasi SQLite mendahului pemanggilan.
+Hasil sukses coding adalah **task review, step/attempt succeeded, run running,
+gate waiting** dengan digest hasil asli di local CAS; bukan tanda lulus rilis.
+Laporan tidak mengekspor source, credential atau teks model. Hanya operator
+lokal yang boleh membaca hasil sebagai teks. Snapshot owner dan audit dapat
+diperiksa tanpa panggilan tambahan; jalur impor #223 memakai
+`read_status(state_dir, project, run)` dan
+`export_review(state_dir, project, run)` dengan digest byte terverifikasi.
+
+Bila menerima `UNKNOWN`/exit 3, timeout, restart atau lease kedaluwarsa,
+**jangan hapus task atau mengganti run key untuk retry otomatis**. Periksa
+status dan pembayaran secara independen. Jika provider adapter ternyata sempat
+menyimpan receipt + hasil privat yang cocok sebelum crash, lakukan observasi
+lokal saja (tanpa key API, biaya, atau pemanggilan baru):
+
+```bash
+"${M[@]}" owner-task reconcile "${PIN[@]}"
+```
+
+Tanpa hasil asli terikat, task tetap tertahan; operator tidak boleh membuat
+receipt buatan atau menyimpulkan provider gagal. Simpan seluruh direktori
+`$PRIVATE` privat untuk review. Bersihkan hanya sandbox disposable, setelah
+reconciliation/handoff; menghapusnya menghilangkan proteksi deduplikasi.
+Tidak ada kirim notifikasi, otorisasi publish, tulis repo, atau release
+otomatis. Bukti CI memakai provider/transport terkendali, bukan panggilan hidup.
