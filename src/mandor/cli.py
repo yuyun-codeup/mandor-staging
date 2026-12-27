@@ -40,11 +40,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import provider_pilot
+    from mandor import provider_pilot, sandbox_cli
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
     from mandor.specify import cli as specify
 
+    sandbox_cli.add_parser(commands)
     orca.add_parser(commands)
     provider_pilot.add_parser(commands)
     plugins.add_parser(commands)
@@ -61,6 +62,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(f"mandor {installed}")
         return 0
+    if args.command == "sandbox":
+        return sandbox_cli.run(args)
     if args.command == "smoke":
         return _run_smoke()
     if args.command == "orca":
