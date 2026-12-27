@@ -68,6 +68,12 @@ def wire(scenario, seen):
         payloads[0] = {**ref, "id": 555}
     if scenario == "drift":
         payloads[-1] = {**info, "run_attempt": 2}
+    if scenario == "pending":
+        payloads[2] = {**info, "status": "queued", "conclusion": None}
+    if scenario == "failed":
+        payloads[2] = {**info, "status": "completed", "conclusion": "failure"}
+    if scenario == "unknown":
+        payloads[2] = {**info, "status": "future_status", "conclusion": None}
 
     class Connection:
         def __init__(self, host, **options):
@@ -133,20 +139,33 @@ def main():
             assert call(entry, ["sandbox", "doctor", "--config", str(cfg)]) == 0
             no = root / "no-opt-in.json"
             assert call(entry, base + ["--evidence", str(no)]) != 0 and not no.exists()
-            for scenario, expected_calls in [("ok", 5), ("foreign", 1), ("drift", 5)]:
+            for scenario, expected_calls in [
+                ("ok", 5), ("foreign", 1), ("drift", 5), ("pending", 3),
+                ("failed", 3), ("unknown", 3),
+            ]:
                 seen = []
                 dst = root / f"{scenario}.json"
                 with patch("http.client.HTTPSConnection", wire(scenario, seen)):
                     rc = call(entry, base + ["--allow-network", "--evidence", str(dst)])
                 assert len(seen) == expected_calls, (scenario, len(seen))
-                if scenario != "ok":
+                if scenario in ("foreign", "drift"):
                     assert rc != 0 and not dst.exists(), scenario
                     continue
-                assert rc == 0 and stat.S_IMODE(dst.stat().st_mode) == 0o600
-                assert json.loads(dst.read_text()) == EXPECTED
+                state, reason, code = {
+                    "ok": ("succeeded", "acceptance_job_passed", 0),
+                    "pending": ("pending", "awaiting_runner", 3),
+                    "failed": ("failed", "run_not_successful", 1),
+                    "unknown": ("unknown", "unrecognized_run_state", 3),
+                }[scenario]
+                assert rc == code and stat.S_IMODE(dst.stat().st_mode) == 0o600
+                assert json.loads(dst.read_text()) == {**EXPECTED, "state": state, "reason": reason}
+                before = dst.read_bytes()
+                with patch("http.client.HTTPSConnection", deny):
+                    assert call(entry, base + ["--allow-network", "--evidence", str(dst)]) == 1
+                assert dst.read_bytes() == before
                 desk = SandboxDesk.load(cfg, dst, "preview-local", Role.AUDITOR, RUN, 1)
                 view = desk.overview()
-                assert view["mode"] == "sandbox_observation" and view["state"] == "succeeded"
+                assert view["mode"] == "sandbox_observation" and view["state"] == state
                 assert view["publish_authorized"] is False and view["release_authorized"] is False
                 for project, role, run in [
                     ("foreign-project", Role.AUDITOR, RUN),
@@ -158,7 +177,7 @@ def main():
                     except Denied:
                         continue
                     raise AssertionError("desk accepted unbound identity")
-    print("Installed CLI: offline controls, bound HTTPS reads, foreign repo and changed attempt verified.")
+    print("Installed CLI: six bounded scenarios, immutable evidence and desk scope verified.")
 
 
 if __name__ == "__main__":
