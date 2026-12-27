@@ -192,7 +192,26 @@ def coding(args, pins, recover=False):
         )
     else:
         folder = state / hashlib.sha256(f"grok\0{p}\0{key}".encode()).hexdigest()
-        receipt = read_json(folder / "receipt.json")
+        from argparse import Namespace
+
+        from mandor.grok_review import inspect_saved
+
+        inspected, code = inspect_saved(
+            Namespace(
+                project=p,
+                run_key=key,
+                revision=pins["target"]["head_sha"],
+                sha256=pins["input_sha256"],
+                model=pins["model"],
+                attempt=pins["source_attempt"],
+                state_dir=state,
+            )
+        )
+        need(
+            code == 0 and inspected.pop("private_run_directory") == folder.name,
+            "native_result_unknown",
+        )
+        receipt = inspected
         artifact = folder / "review.txt"
     data = private_bytes(artifact)
     evidence = validated_coding(pins, receipt, data)
@@ -545,7 +564,7 @@ def notify(args, pins):
     return {"state": "local_maildir_delivered", "event_id": record["event_id"], **HOLD}
 
 
-def canonical(args, pins):
+def canonical_inputs(args, pins):
     """Read canonical task/run/attempt and the native artifact; never launch a model."""
     from mandor.owner_task import export_review, read_status
 
@@ -582,6 +601,13 @@ def canonical(args, pins):
         need(
             isinstance(proof.get(key), str) and 1 <= len(proof[key]) <= 160, "invalid_canonical_id"
         )
+    return proof, receipt, data, checked
+
+
+def canonical(args, pins, *, verified=None):
+    proof, receipt, data, checked = (
+        verified if verified is not None else canonical_inputs(args, pins)
+    )
     root = args.session
     for name, val in (("result.txt", data),):
         loc = root / name
@@ -591,7 +617,10 @@ def canonical(args, pins):
             put_bytes(loc, val)
     if not (root / "coding.json").exists():
         write_new_json(root / "coding.json", receipt)
-    need(result(root, pins)[0] == checked, "prior_receipt_conflicts")
+    need(
+        read_json(root / "coding.json") == receipt and result(root, pins)[0] == checked,
+        "prior_receipt_conflicts",
+    )
     witness = {
         "selection_sha256": digest(pins),
         "task_id": proof["task_id"],
