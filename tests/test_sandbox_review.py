@@ -97,11 +97,18 @@ def test_cli_reopens_links_and_retracts(monkeypatch, tmp_path, capsys):
     try:
         for table, expected in (("tasks", 0), ("runs", 0), ("sandbox_review_tasks", 1),
                                 ("sandbox_review_runs", 1), ("artifacts", 2), ("audit_records", 2),
-                                ("sandbox_review_bytes", 2), ("publish_operations", 0)):
+                                ("sandbox_review_bytes", 2), ("outbox_events", 2), ("publish_operations", 0)):
             assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (expected,)
         body = con.execute("SELECT content FROM sandbox_review_bytes WHERE digest=?",
                            (approved["artifact_sha256"],)).fetchone()[0]
         assert json.loads(body) == report
+        events = con.execute("SELECT project_id,event_type,payload_json FROM outbox_events "
+                             "ORDER BY event_id").fetchall()
+        assert all(row[:2] == ("lab", "sandbox.review.observed") for row in events)
+        payload = json.loads(events[0][2])
+        assert payload == {"scope_sha256": payload["scope_sha256"], "sequence": 1,
+                           "artifact_sha256": approved["artifact_sha256"],
+                           "decision": "approval_observed", "publish_authorized": False}
     finally:
         con.close()
 
@@ -180,13 +187,14 @@ def test_failed_transaction_and_stale_writer(tmp_path):
         with pytest.raises(ValueError, match="another selection"):
             revision(store, "foreign")
         with store.transaction() as con:
-            con.execute("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_records BEGIN "
+            con.execute("CREATE TRIGGER fail_outbox BEFORE INSERT ON outbox_events BEGIN "
                         "SELECT RAISE(ABORT, 'test'); END")
         with pytest.raises(sqlite3.IntegrityError):
             record(store, scope, 1, second)
     with open_store(directory) as reopened, reopened.transaction() as con:
         assert con.execute("SELECT seq FROM sandbox_review_cursor").fetchone()[0] == 1
-        assert con.execute("SELECT count(*) FROM sandbox_review_bytes").fetchone()[0] == 1
+        for table in ("sandbox_review_bytes", "artifacts", "audit_records", "outbox_events"):
+            assert con.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 1
 
 
 def test_store_never_migrates_foreign_database(tmp_path):

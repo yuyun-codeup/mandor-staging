@@ -54,3 +54,8 @@ integritas hasil lokal, **bukan** tanda tangan provider. Untuk keputusan yang
 bergantung pada keadaan GitHub saat ini, lakukan pembacaan baru. Simpan hasil
 privat bersama waktu dan operator; jangan unggah identitas atau data internal ke
 issue publik. `publish_authorized` dan `release_authorized` selalu false.
+
+Satu perubahan pengamatan menghasilkan satu event lokal `sandbox.review.observed`
+di outbox, dalam transaksi yang sama. Payload hanya berisi digest scope/artefak,
+nomor urut, keputusan terbatas dan `publish_authorized=false`. Replay tidak
+menggandakan event. Tidak ada notifikasi eksternal dalam perintah ini.

@@ -140,6 +140,13 @@ def record(store: SQLiteStore, scope: str, expected: int, report: dict) -> tuple
                         now, json.dumps({"artifact_id": artifact, "run_id": run, "sequence": seq,
                                          "decision": report["decision"], "publish_authorized": False})
                     ))
+        event = {"scope_sha256": scope, "sequence": seq, "artifact_sha256": checksum,
+                 "decision": report["decision"], "publish_authorized": False}
+        con.execute("""INSERT INTO outbox_events(event_id,project_id,event_type,payload_json,
+                    created_at,available_at) VALUES(?,?,?,?,?,?)""", (
+                        f"review-event-{scope}-{seq}", project, "sandbox.review.observed",
+                        json.dumps(event, sort_keys=True), now, now,
+                    ))
         con.execute("""INSERT INTO sandbox_review_cursor VALUES(1,?,?,?)
             ON CONFLICT(singleton) DO UPDATE SET seq=excluded.seq,digest=excluded.digest""",
                     (scope, seq, checksum))
