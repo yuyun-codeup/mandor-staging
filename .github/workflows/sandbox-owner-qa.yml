@@ -117,10 +117,12 @@ jobs:
               if not resolved.startswith("docs/") or not Path(resolved).is_file():
                   raise ValueError("broken or unapproved guide link")
               return f"[{label}](https://github.com/yuyun-codeup/mandor-staging/blob/{revision}/{resolved}{sep}{anchor})"
-          intro = ("Dari ZIP: ikuti MULAI.md untuk memasang wheel. Untuk perintah contoh di bawah, "
-                   "gunakan M=(\"$PWD/.venv/bin/mandor\" owner-test) di tempat definisi M dari checkout. "
-                   "CLI vendor, lisensi, akun, biaya dan persetujuan dijelaskan per fitur.\n\n")
+          intro = ('Dari folder ZIP yang telah diverifikasi dan dipasang sesuai MULAI.md, jalankan '
+                   '`export MANDOR_BIN="$PWD/.venv/bin/mandor"` di Bash dan gunakan PATH absolut itu '
+                   'untuk semua perintah Mandor. Jika panduan tertaut memakai `uv run --locked mandor`, '
+                   'ganti bagian itu dengan `"$MANDOR_BIN"`. Periksa prasyarat, biaya, dan izin per provider.\n\n')
           guide = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, source)
+          guide = guide.replace('uv run --locked mandor', '"$MANDOR_BIN"')
           Path(sys.argv[1]).write_text(intro + guide, encoding="utf-8")
           PY
           cp .github/workflows/mandor-sandbox-acceptance.yml "$bundle/examples/"
