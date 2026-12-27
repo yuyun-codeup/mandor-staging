@@ -172,9 +172,14 @@ def test_cli_provider_once_wrong_cred_and_changed_replay(workflow, monkeypatch, 
     assert data == b"Add a zero-input test." and not report["release_authorized"]
 
 
-def test_revoked_plugin_prevents_external_request(workflow, capsys):
+def test_revoked_plugin_prevents_external_request(workflow, monkeypatch, capsys):
     state, project, run, args, flags, pl, calls = workflow
     assert cli.main([*pl, "disable", "codex-cli", "--expected", "2"]) == 0
+    from mandor import owner_task_cli
+
+    monkeypatch.setattr(
+        owner_task_cli, "_selection", lambda *a, **kw: pytest.fail("revoked input read")
+    )
     capsys.readouterr()
     assert cli.main(["owner-task", "execute", *args, *flags]) == 1
     assert not calls and owner_task.read_status(state, project, run)["attempt_state"] == "pending"

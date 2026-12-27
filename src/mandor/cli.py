@@ -40,13 +40,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import owner_task_cli, provider_pilot, sandbox_cli
+    from mandor import (
+        claude_cli,
+        codex_cli,
+        grok_review,
+        owner_task_cli,
+        provider_pilot,
+        sandbox_cli,
+    )
     from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
     from mandor.runners import owner_process
     from mandor.specify import cli as specify
 
+    grok_review.add_parser(commands)
+    claude_cli.add_parser(commands)
     owner_task_cli.add_parser(commands)
     owner_process.add_parser(commands)
     sandbox_cli.add_parser(commands)
@@ -55,6 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     plugins.add_parser(commands)
     sandbox_s3.add_parser(commands)
     specify.add_parser(commands)
+    codex_cli.add_parser(commands)
     args = parser.parse_args(argv)
 
     if args.version:
@@ -67,6 +77,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(f"mandor {installed}")
         return 0
+    if args.command == "grok-review":
+        return grok_review.run(args)
+    if args.command == "claude":
+        return claude_cli.run(args)
     if args.command == "owner-task":
         return owner_task_cli.run(args)
     if args.command == "managed-process":
@@ -75,6 +89,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return sandbox_cli.run(args)
     if args.command == "storage-sandbox":
         return sandbox_s3.run(args)
+    if args.command == "codex":
+        return codex_cli.run(args)
     if args.command == "smoke":
         return _run_smoke()
     if args.command == "orca":

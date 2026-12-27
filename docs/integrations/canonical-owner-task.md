@@ -90,3 +90,42 @@ receipt buatan atau menyimpulkan provider gagal. Simpan seluruh direktori
 reconciliation/handoff; menghapusnya menghilangkan proteksi deduplikasi.
 Tidak ada kirim notifikasi, otorisasi publish, tulis repo, atau release
 otomatis. Bukti CI memakai provider/transport terkendali, bukan panggilan hidup.
+
+
+## Buka run yang tadi di dashboard ReUI
+
+Setelah enqueue atau eksekusi, ekspor **snapshot baru** ke direktori privat
+0700 di luar state. Isinya hanya baris graph kanonis yang benar-benar ada
+untuk *satu* project/run; tidak ada body model, credential binding, tabel
+privat, atau data run tetangga. Snapshot ini tidak mengikuti perubahan
+selanjutnya. Jangan mengubah permission atau membuka database aktif di desk.
+
+```bash
+DESK=$(mktemp -d)
+"${M[@]}" owner-task seal-desk --state-dir "$STATE" --project "$PROJECT" --run "$RUN" \
+  --output "$DESK/run.sqlite"
+uv run --locked python -m mandor.dashboard --database "$DESK/run.sqlite" \
+  --project "$PROJECT" --role auditor --assets /absolute/path/to/extracted-matching-ui-assets
+```
+
+Gunakan bundle HTML/CSS/JS ReUI dari revisi Mandor yang cocok, bukan arsip
+screenshot. Dashboard berjalan lokal dan menampilkan identitas record dengan
+alias; verifikasi state task, run, attempt dan gate pada snapshot tersebut.
+`provider: disabled` di desk berarti tampilan ini tidak memiliki akses
+provider, bukan hasil observasi status penagihan atau klaim bahwa model hidup.
+
+
+### Pilihan lain
+
+- [Claude Code](claude-code.md): plugin `claude-code`, provider `claude`,
+  model `haiku`, kunci sandbox `ANTHROPIC_API_KEY`, `execute --binary /abs/native/claude`
+  sebagai pengganti `--archive`. Hasil adalah proposal unit test, **tidak dieksekusi**.
+- [Grok/xAI](grok-owner-review.md): plugin `grok` (bukan nama CLI `grok-review`),
+  provider `grok`, model teks xAI yang disetujui, `MANDOR_XAI_API_KEY`,
+  tanpa `--binary` atau `--archive`. Hasil adalah review dari Responses API.
+- [Codex](../operations/codex-review.md): plugin `codex-cli`, provider `codex`,
+  satu arsip CLI native yang sesuai, kunci akun sandbox OpenAI. Wajib siapkan
+  image Docker terpin sesuai panduan; tidak ada fallback ke eksekusi bebas di host.
+
+Buat run dan binding terpisah per pilihan. Ketiga flags izin tetap wajib
+setiap operasi `execute`; tidak ada persetujuan yang tersimpan untuk tugas berikutnya.

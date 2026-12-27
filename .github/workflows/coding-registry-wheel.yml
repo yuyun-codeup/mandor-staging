@@ -1,0 +1,50 @@
+name: Installed coding registry (controlled)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &provider_paths
+      - "src/mandor/plugins/**"
+      - "src/mandor/grok_review.py"
+      - "src/mandor/claude_cli.py"
+      - "src/mandor/provider_redaction.py"
+      - "tests/test_grok_review.py"
+      - "tests/test_claude_owner.py"
+      - ".github/workflows/coding-registry-wheel.yml"
+  push:
+    branches: [main]
+    paths: *provider_paths
+permissions:
+  contents: read
+jobs:
+  installed-entry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Check the installed wheel outside the checkout (no paid endpoints)
+        shell: bash
+        run: |
+          set -eu
+          uv sync --locked --python 3.11
+          work="$(mktemp -d)"
+          uv build --wheel --no-sources --out-dir "$work/dist"
+          wheel=( "$work"/dist/*.whl )
+          test "${#wheel[@]}" = 1
+          uv pip install --offline --no-deps --reinstall --python .venv/bin/python "${wheel[0]}"
+          py="$PWD/.venv/bin/python"
+          cp tests/test_grok_review.py tests/test_claude_owner.py "$work/"
+          cd "$work"
+          unset PYTHONPATH VIRTUAL_ENV ANTHROPIC_API_KEY MANDOR_XAI_API_KEY
+          "$py" -I -c 'import sys, mandor; from pathlib import Path; assert Path(mandor.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())'
+          uvx --offline --from "${wheel[0]}" mandor plugins profile claude-code
+          uvx --offline --from "${wheel[0]}" mandor plugins profile grok
+          "$py" -I -m pytest --maxfail=1 -q test_claude_owner.py test_grok_review.py

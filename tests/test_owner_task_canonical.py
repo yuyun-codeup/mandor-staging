@@ -128,7 +128,9 @@ def test_competing_claims_exactly_one_and_no_relaunch_after_unknown(scene):
 def test_changed_scope_cannot_reserve_or_enqueue(scene, field, changed):
     root, sel = scene
     t.enqueue(root, sel)
-    different = replace(sel, **{field: changed})
+    different = replace(
+        sel, **({field: changed, "model": "grok-4"} if field == "provider" else {field: changed})
+    )
     with pytest.raises(t.OwnerError):
         t.enqueue(root, different)
     with t._store(root, write=True) as store, pytest.raises(t.OwnerError):
@@ -190,3 +192,44 @@ def test_private_store_rejects_foreign_project_and_symlink(scene, tmp_path):
     with pytest.raises((sqlite3.DatabaseError, t.OwnerError)):
         t.enqueue(other, sel)
     assert (other / "owner.sqlite").read_bytes() == b"foreign data"
+
+
+def test_sealed_desk_projects_one_real_run_no_private_bindings(scene, tmp_path):
+    from mandor.dashboard.model import Dashboard
+    from mandor.owner_task_desk import seal
+    from mandor.project_access import Role
+
+    root, s = scene
+    t.enqueue(root, s)
+    t.enqueue(root, replace(s, project="different-project", run="different-run"))
+    body = b"private body not to copy to desk"
+    with t._store(root, write=True) as store:
+        fence = t.claim(store, s, now=t._now())
+        t.complete(store, root, s, fence, receipt(s, body), body)
+    dest = tmp_path / "visible.sqlite"
+    report = seal(root, s.project, s.run, dest)
+    assert report["attempt_state"] == "succeeded" and dest.stat().st_mode & 0o777 == 0o400
+    desk = Dashboard(dest, s.project, Role.AUDITOR, b"x" * 32).overview()
+    counts = {row["id"]: row["count"] for row in desk["views"]}
+    assert counts["runs"] == counts["attempts"] == 1
+    raw = dest.read_bytes()
+    for excluded in (body, s.credential_binding.encode(), b"different-run", b"owner_task_intents"):
+        assert excluded not in raw
+    with pytest.raises(t.OwnerError, match="already_exists"):
+        seal(root, s.project, s.run, dest)
+
+
+def test_restarted_uncertain_dispatch_without_native_bytes_is_persisted_unknown(scene):
+    root, s = scene
+    t.enqueue(root, s)
+    with t._store(root, write=True) as store:
+        fence = t.claim(store, s, now=t._now() - timedelta(minutes=20))
+    status = t.observe_after_restart(root, s)
+    assert status["attempt_state"] == "unknown" and status["recovery"] == "unknown_observe_only"
+    assert t.observe_after_restart(root, s) == status
+    assert not status["artifact_sha256"]
+    with t._store(root, write=True) as store:
+        with pytest.raises(t.OwnerError):
+            t.claim(store, s, now=t._now())
+        with pytest.raises(t.OwnerError):
+            t.complete(store, root, s, fence, receipt(s, b"late"), b"late")

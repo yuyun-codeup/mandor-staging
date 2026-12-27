@@ -88,7 +88,7 @@ def _names(value: object, pattern: re.Pattern[str]) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class PluginManifest:
-    """Declarative metadata for a bundled, local-only adapter."""
+    """Declarative metadata for a reviewed, bundled adapter."""
 
     plugin_api: int
     kind: str
@@ -106,7 +106,7 @@ class PluginManifest:
             or type(self.version) is not str
             or not _VERSION.fullmatch(self.version)
             or type(self.kind) is not str
-            or self.kind not in {"tracker", "observer", "workflow"}
+            or self.kind not in {"tracker", "observer", "workflow", "reviewer"}
             or not self.capabilities
             or not _names(self.capabilities, _FIELD)
             or not _names(self.required_config, _REF_FIELD)

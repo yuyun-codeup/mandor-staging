@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -75,6 +76,25 @@ def wire(scenario, seen):
     if scenario == "unknown":
         payloads[2] = {**info, "status": "future_status", "conclusion": None}
 
+    if scenario.startswith("review_"):
+        # GitHub may omit run_attempt on job objects. The actual attempt-specific route and
+        # second run read are still compulsory; don't rely on a fixture-only job field.
+        job.pop("run_attempt")
+        api = f"https://api.github.com{prefix}"
+        pr = {"number": 2, "id": 1002, "state": "open", "draft": False, "merged": False,
+              "user": {"id": 13}, "base": {"repo": ref},
+              "head": {"repo": ref, "sha": SHA, "ref": "main"}}
+        if scenario == "review_head_drift":
+            pr["head"] = {**pr["head"], "sha": "b" * 40}
+        calls += [f"{prefix}/issues/1", f"{prefix}/pulls/2",
+                  f"{prefix}/pulls/2/reviews?per_page=100", f"{prefix}/pulls/2"]
+        payloads += [{"number": 1, "id": 1001, "state": "open", "repository_url": api,
+                      "body": "private raw review text"}, pr,
+                     [{"id": 3, "user": {"id": 14, "type": "User"}, "state": "APPROVED",
+                       "commit_id": SHA, "submitted_at": "2026-01-01T00:00:03Z",
+                       "pull_request_url": f"{api}/pulls/2", "body": "private raw review text"}],
+                     pr]
+
     class Connection:
         def __init__(self, host, **options):
             assert host == "api.github.com" and 0 < options["timeout"] <= 30
@@ -97,7 +117,7 @@ def wire(scenario, seen):
     return Connection
 
 
-def call(entry, args):
+def capture(entry, args):
     stdout, stderr = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
         try:
@@ -105,7 +125,87 @@ def call(entry, args):
         except SystemExit as exc:
             code = exc.code
     assert TOKEN not in stdout.getvalue() + stderr.getvalue()
-    return code
+    assert "private raw review text" not in stdout.getvalue() + stderr.getvalue()
+    return code, stdout.getvalue()
+
+
+def call(entry, args):
+    return capture(entry, args)[0]
+
+
+def accepted(entry, args):
+    code, stdout = capture(entry, args)
+    assert code == 0, (args[1], code)
+    return json.loads(stdout)
+
+
+def review_maildir(entry, root, cfg):
+    """Use only installed entry points for all mutations and reopen a real private mailbox."""
+    obs = root / "ok.json"
+
+    def command(directory, reviewer):
+        return ["sandbox", "review", "--config", str(cfg), "--observation", str(obs),
+                "--store-dir", str(directory), "--issue", "1", "--pr", "2",
+                "--reviewer-id", str(reviewer), "--run-id", str(RUN), "--attempt", "1",
+                "--allow-network"]
+
+    primary, mailbox = root / "review-store", root / "maildir"
+    seen = []
+    with patch("http.client.HTTPSConnection", wire("review_ok", seen)):
+        first = accepted(entry, command(primary, 14))
+    assert len(seen) == 9 and first["sequence"] == 1 and first["replay"] is False
+    report = first["observation"]
+    assert report["decision"] == "approval_observed" and report["reviewer_id"] == 14
+    assert report["head_sha"] == SHA and report["run_id"] == RUN
+    assert report["publish_authorized"] is False and report["release_authorized"] is False
+    seen = []
+    with patch("http.client.HTTPSConnection", wire("review_ok", seen)):
+        replay = accepted(entry, command(primary, 14))
+    assert len(seen) == 9 and replay == {**first, "replay": True}
+
+    for reviewer, scenario, expected_calls in [(99, "review_ok", 9), (14, "review_head_drift", 7)]:
+        other = root / f"unbound-{reviewer}"
+        seen = []
+        with patch("http.client.HTTPSConnection", wire(scenario, seen)):
+            code, stdout = capture(entry, command(other, reviewer))
+        assert len(seen) == expected_calls
+        if scenario == "review_ok":
+            rejected = json.loads(stdout)["observation"]
+            assert code == 0 and rejected["decision"] == "no_review"
+            assert rejected["publish_authorized"] is False and rejected["release_authorized"] is False
+        else:
+            assert code != 0 and not stdout.strip()
+            with sqlite3.connect(f"file:{other / 'mandor-review.sqlite'}?mode=ro", uri=True) as conn:
+                assert conn.execute("SELECT count(*) FROM outbox_events").fetchone() == (0,)
+
+    shared = ["--config", str(cfg), "--store-dir", str(primary), "--maildir", str(mailbox)]
+    notify = ["sandbox", "notify", *shared, "--event-id", first["event_id"]]
+    with patch("http.client.HTTPSConnection", deny):
+        assert call(entry, ["sandbox", "notify-init", *shared]) != 0 and not mailbox.exists()
+        assert accepted(entry, ["sandbox", "notify-init", *shared,
+                                "--confirm-local-maildir"])["delivery"] == "enrolled"
+        assert accepted(entry, notify)["delivery"] == "delivered"
+        paths = list((mailbox / "new").iterdir())
+        assert len(paths) == 1
+        content = paths[0].read_bytes()
+        assert (f"Artifact-SHA256: {first['artifact_sha256']}".encode() in content
+                and b"Decision: approval_observed" in content and b"Publish authorized: false" in content)
+        assert TOKEN.encode() not in content and b"private raw review text" not in content
+        # A reader moving new -> cur must not cause a second delivery on restart.
+        paths[0].rename(mailbox / "cur" / (paths[0].name + ":2,S"))
+        assert accepted(entry, notify)["delivery"] == "already_delivered"
+        assert list((mailbox / "new").iterdir()) == [] and len(list((mailbox / "cur").iterdir())) == 1
+        bad = root / "other-project.json"
+        bad.write_text(json.dumps({**CONFIG, "project_id": "foreign-project"}))
+        bad.chmod(0o600)
+        foreign = ["sandbox", "notify", "--config", str(bad), "--store-dir", str(primary),
+                   "--maildir", str(mailbox), "--event-id", first["event_id"]]
+        assert call(entry, foreign) != 0
+    with sqlite3.connect(f"file:{primary / 'mandor-review.sqlite'}?mode=ro", uri=True) as conn:
+        for table, count in [("outbox_events", 1), ("outbox_deliveries", 1), ("audit_records", 1),
+                             ("sandbox_review_tasks", 1), ("sandbox_review_runs", 1),
+                             ("tasks", 0), ("runs", 0), ("publish_operations", 0)]:
+            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (count,), table
 
 
 def deny(*args, **kwargs):
@@ -137,6 +237,19 @@ def main():
             cfg.write_text(json.dumps(CONFIG))
             cfg.chmod(0o600)
             assert call(entry, ["sandbox", "doctor", "--config", str(cfg)]) == 0
+            registry = ["plugins", "--db", str(root / "plugins.db"), "--project", CONFIG["project_id"]]
+            assert call(entry, [*registry, "install", "github-actions", "--ref",
+                                "mode_ref=policy://operator/consent"]) == 0
+            assert call(entry, [*registry, "enable", "github-actions", "--expected", "1"]) == 0
+            assert call(entry, [*registry, "pin", "github-actions", "--run", "verified"]) == 0
+            via_plugin = root / "plugin-observation.json"
+            plugin = [*registry, "invoke", "github-actions", "--run", "verified", "--revision", "2",
+                      *base[2:], "--evidence", str(via_plugin)]
+            assert call(entry, plugin) == 1 and not via_plugin.exists()
+            seen = []
+            with patch("http.client.HTTPSConnection", wire("ok", seen)):
+                assert call(entry, [*plugin, "--allow-network"]) == 0
+            assert len(seen) == 5 and json.loads(via_plugin.read_text()) == EXPECTED
             no = root / "no-opt-in.json"
             assert call(entry, base + ["--evidence", str(no)]) != 0 and not no.exists()
             for scenario, expected_calls in [
@@ -177,7 +290,8 @@ def main():
                     except Denied:
                         continue
                     raise AssertionError("desk accepted unbound identity")
-    print("Installed CLI: six bounded scenarios, immutable evidence and desk scope verified.")
+            review_maildir(entry, root, cfg)
+    print("Installed CLI: Actions, scoped review, durable Maildir replay, and desk verified.")
 
 
 if __name__ == "__main__":

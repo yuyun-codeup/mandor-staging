@@ -23,7 +23,7 @@ from mandor.storage.sqlite import SQLiteStore
 
 _APP = 0x4D4F5431
 _DIGEST = re.compile(r"[0-9a-f]{64}")
-_PROFILES = {"codex": "codex-cli", "claude": "claude-code", "grok": "grok-review"}
+_PROFILES = {"codex": "codex-cli", "claude": "claude-code", "grok": "grok"}
 TYPES = {
     "tasks": ("task_id", TaskState),
     "runs": ("run_id", RunState),
@@ -140,6 +140,17 @@ class Selection:
 
     def __post_init__(self):
         _ids(self.project, self.run)
+        if self.provider == "claude" and self.model != "haiku":
+            raise OwnerError("unsupported_model")
+        if self.provider == "codex" and not re.fullmatch(
+            r"(?:gpt-|o[1-9](?:-|$))[A-Za-z0-9.-]{0,60}", self.model
+        ):
+            raise OwnerError("unsupported_model")
+        if self.provider == "grok" and (
+            not re.fullmatch(r"grok-[0-9][a-z0-9.-]{0,63}", self.model)
+            or any(x in self.model for x in ("multi-agent", "audio", "video", "image"))
+        ):
+            raise OwnerError("unsupported_model")
         if (
             self.provider not in _PROFILES
             or not re.fullmatch(r"[a-zA-Z0-9.-]{1,80}", self.model)
@@ -406,6 +417,10 @@ def _verify_receipt(s: Selection, native, data):
         raise OwnerError("provider_receipt_not_bound")
     if not 0 < len(data) <= 16384:
         raise OwnerError("invalid_private_artifact")
+    # Do not import historical private artifacts containing recognizable secrets into CAS.
+    from mandor.provider_redaction import check_private_text
+
+    check_private_text(data.decode("utf-8"))
     good = {
         "codex": lambda: (
             native["cli_version"] == "0.180.0"
@@ -486,7 +501,8 @@ def _snapshot(c, root: Path, project, run):
         """
         SELECT i.*,t.state AS task_state,r.state AS run_state,s.state AS step_state,
                a.state AS attempt_state,g.state AS gate_state,g.required_artifacts_json,
-               l.expires_at,j.state AS job_state,ar.digest AS registered_digest
+               l.expires_at,j.state AS job_state,ar.digest AS registered_digest,ar.size_bytes AS registered_size,
+               ar.uri AS registered_uri,ar.backend AS registered_backend,ar.media_type AS registered_media
         FROM owner_task_intents i JOIN runs r ON r.project_id=i.project AND r.run_id=i.run
         JOIN tasks t ON t.project_id=r.project_id AND t.task_id=r.task_id
         JOIN steps s ON s.project_id=i.project AND s.run_id=r.run_id AND s.step_id=?
@@ -527,7 +543,14 @@ def _snapshot(c, root: Path, project, run):
         cas, _, _ = _cas(root, project, attempt, row["artifact_sha"])
         ref = cas.get_metadata(row["artifact_sha"])
         data = cas.get_bytes(ref.digest)
-        if ref.producer_attempt_id != attempt or ref.size_bytes != len(data):
+        if (
+            ref.producer_attempt_id != attempt
+            or ref.size_bytes != len(data)
+            or row["registered_size"] != ref.size_bytes
+            or row["registered_uri"] != ref.uri
+            or row["registered_media"] != ref.media_type
+            or row["registered_backend"] != "local-cas"
+        ):
             raise OwnerError("artifact_metadata_drift")
         _verify_receipt(selection, native, data)
     else:
@@ -555,7 +578,13 @@ def _snapshot(c, root: Path, project, run):
         "gate_state": row["gate_state"],
         "artifact_sha256": row["artifact_sha"],
         "receipt_sha256": row["receipt_sha"],
-        "recovery": "unknown_observe_only" if expired or st == "unknown" else "none",
+        "recovery": (
+            "unknown_observe_only"
+            if expired or st == "unknown"
+            else "in_flight_observe_only"
+            if st == "dispatching"
+            else "none"
+        ),
         "decision": "HOLD",
         "publish_authorized": False,
         "release_authorized": False,
@@ -619,3 +648,30 @@ def bound_status(root: Path, selection: Selection) -> dict:
     with _store(root) as store, store.transaction() as c:
         _bound(c, selection)
         return _snapshot(c, root, selection.project, selection.run)[0]
+
+
+def observe_after_restart(root: Path, s: Selection) -> dict:
+    """Fence an expired dispatch as UNKNOWN without interpreting missing bytes as a failure."""
+    attempt = _ids(s.project, s.run)[2]
+    with _store(root, write=True) as store, store.transaction(immediate=True) as c:
+        _bound(c, s)
+        row = c.execute(
+            "SELECT a.state,l.expires_at,l.fencing_token FROM attempts a JOIN leases l "
+            "ON a.lease_id=l.lease_id AND a.fencing_token=l.fencing_token "
+            "WHERE a.project_id=? AND a.attempt_id=? AND l.resource_id=a.attempt_id "
+            "AND l.project_id=a.project_id AND l.resource_type='attempt'",
+            (s.project, attempt),
+        ).fetchone()
+        if row is None:
+            raise OwnerError("reconciliation_lease_unavailable")
+        if row[0] == "dispatching" and datetime.fromisoformat(row[1]) <= _now():
+            _move(c, "attempts", s, attempt, "dispatching", "unknown")
+            changed = c.execute(
+                "UPDATE jobs SET state='unknown',version=version+1 WHERE project_id=? AND job_id=? "
+                "AND kind='owner_review' AND state='dispatching' AND fencing_token=?",
+                (s.project, "dispatch:" + attempt, row[2]),
+            )
+            if changed.rowcount != 1:
+                raise OwnerError("reconciliation_fence_lost")
+            _event(c, s, attempt, "owner.dispatch.unknown", _ts(_now()))
+        return _snapshot(c, root, s.project, s.run)[0]
