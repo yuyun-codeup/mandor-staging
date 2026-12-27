@@ -158,7 +158,9 @@ def main() -> None:
                     "test_timeout_never_redispatches_paid_run",
                     "test_scheduler_receipt_import_into_same_owner_session",
                     "test_cli_provider_once_wrong_cred_and_changed_replay",
-                    "test_reconcile_already_billed_native_result_after_disable"}
+                    "test_reconcile_already_billed_native_result_after_disable",
+                    "test_prior_canonical_receipt_cannot_authorize_new_route[import_first]",
+                    "test_prior_canonical_receipt_cannot_authorize_new_route[enqueue_first]"}
         provider_cases = {name for name in names if name.startswith("test_complete_journey_same_bytes_not_same_head[")}
         expected_providers = {"codex", "claude", "grok", "grok_lost"}
         observed_providers = {name.partition("[")[2].split("-")[0] for name in provider_cases}
