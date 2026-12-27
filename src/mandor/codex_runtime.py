@@ -19,8 +19,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from mandor.provider_redaction import check_provider_frames
 from mandor.codex_source import ReviewError
+from mandor.provider_redaction import check_provider_frames
 
 VERSION = "0.180.0"
 IMAGE = "python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254"

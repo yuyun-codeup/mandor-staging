@@ -13,9 +13,9 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from mandor.provider_redaction import check_private_text
 from mandor.codex_runtime import VERSION, container_review, native_asset, request_openai
 from mandor.codex_source import ReviewError, git_blob
+from mandor.provider_redaction import check_private_text
 
 _SCOPE = re.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _MODEL = re.compile("(?:gpt-|o[1-9](?:-|$))[A-Za-z0-9.-]{0,60}")
