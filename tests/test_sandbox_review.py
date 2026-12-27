@@ -5,6 +5,7 @@ import os
 import sqlite3
 
 import pytest
+
 from mandor.sandbox_config import CONFIG, OBSERVATION, WORKFLOW
 from mandor.sandbox_github import SandboxGitHub, SandboxGitHubError
 from mandor.sandbox_review import _review_decision, digest, observe_review
@@ -94,7 +95,8 @@ def test_cli_reopens_links_and_retracts(monkeypatch, tmp_path, capsys):
     assert dismissed["observation"]["decision"] == "dismissed" and dismissed["sequence"] == 2
     con = sqlite3.connect(directory / "mandor-review.sqlite")
     try:
-        for table, expected in (("tasks", 1), ("runs", 1), ("artifacts", 2), ("audit_records", 2),
+        for table, expected in (("tasks", 0), ("runs", 0), ("sandbox_review_tasks", 1),
+                                ("sandbox_review_runs", 1), ("artifacts", 2), ("audit_records", 2),
                                 ("sandbox_review_bytes", 2), ("publish_operations", 0)):
             assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (expected,)
         body = con.execute("SELECT content FROM sandbox_review_bytes WHERE digest=?",

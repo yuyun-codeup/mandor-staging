@@ -56,6 +56,17 @@ def open_store(directory: Path) -> Iterator[SQLiteStore]:
             new.close()
     with SQLiteStore.open(db) as store:
         with store.transaction(immediate=True) as con:
+            # Observations must never enter the canonical scheduler task/run tables.
+            con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_tasks (
+                task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(project_id),
+                issue_id INTEGER NOT NULL, issue_number INTEGER NOT NULL,
+                UNIQUE(project_id, task_id))""")
+            con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_runs (
+                run_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_id TEXT NOT NULL,
+                provider_run_id INTEGER NOT NULL, run_attempt INTEGER NOT NULL,
+                workflow_id INTEGER NOT NULL, head_sha TEXT NOT NULL,
+                FOREIGN KEY(project_id,task_id) REFERENCES sandbox_review_tasks(project_id,task_id)
+            )""")
             con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_cursor (
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL,
                 seq INTEGER NOT NULL, digest TEXT NOT NULL)""")
@@ -75,7 +86,7 @@ def revision(store: SQLiteStore, scope: str) -> int:
 
 
 def record(store: SQLiteStore, scope: str, expected: int, report: dict) -> tuple[int, bool]:
-    """Persist domain task/run, immutable artifact bytes/link and audit in one transaction."""
+    """Persist observed task/run, immutable artifact bytes/link and audit in one transaction."""
     project, body, checksum = report["project_id"], _canonical(report), digest(report)
     now = datetime.now(UTC).isoformat()
     task, run = f"review-task-{scope}", f"review-run-{scope}"
@@ -99,13 +110,11 @@ def record(store: SQLiteStore, scope: str, expected: int, report: dict) -> tuple
         if not row:
             con.execute("INSERT INTO projects(project_id,name,created_at) VALUES(?,?,?)",
                         (project, "Sandbox review observations", now))
-            con.execute("INSERT INTO tasks(task_id,project_id,title,state,created_at) "
-                        "VALUES(?,?,?,?,?)", (task, project, f"GitHub issue {report['issue_number']}",
-                                              "observed", now))
-            SQLiteStore._insert_run(con, run, project, task, workflow_id=str(report["workflow_id"]),
-                                    workflow_version=report["head_sha"], engine_id="github-actions",
-                                    engine_version="observed", config_revision_id=scope,
-                                    state="observed")
+            con.execute("INSERT INTO sandbox_review_tasks VALUES(?,?,?,?)",
+                        (task, project, report["issue_id"], report["issue_number"]))
+            con.execute("INSERT INTO sandbox_review_runs VALUES(?,?,?,?,?,?,?)",
+                        (run, project, task, report["run_id"], report["run_attempt"],
+                         report["workflow_id"], report["head_sha"]))
         artifact = f"review-artifact-{checksum}"
         con.execute("""INSERT INTO artifacts(artifact_id,project_id,digest,size_bytes,
             media_type,backend,uri,created_at) VALUES(?,?,?,?,?,?,?,?)

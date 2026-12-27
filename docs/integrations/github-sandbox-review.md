@@ -44,7 +44,9 @@ dapat valid walaupun review belum menyetujui PR.
 Folder `--store-dir` harus baru atau merupakan direktori privat yang sebelumnya
 dipakai **untuk pilihan yang sama**. Gunakan OS/account tepercaya; jangan gunakan
 shared volume, symlink, database produksi, atau direktori yang ditulis program lain.
-Task, run, bytes artefak JSON kanonis dan audit disimpan dalam satu transaksi lokal.
+Task dan run eksternal masuk tabel observasi terpisah, bukan antrean scheduler Mandor.
+Referensi task/run tersebut, bytes artefak JSON kanonis dan audit disimpan dalam
+satu transaksi lokal.
 Pengamatan identik berturut-turut tidak menggandakan data. Jalankan lagi setelah
 perubahan review: histori tetap tersimpan, nomor observasi baru merekam hasil terbaru.
 Jika terjadi konflik penulis, baca ulang dari awal. SHA-256 membantu memeriksa
