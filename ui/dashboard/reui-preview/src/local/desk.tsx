@@ -16,6 +16,7 @@ import {
   type Screen,
   type Section,
 } from "./api";
+import { PilotDesk } from "./pilot";
 import "./desk.css";
 
 const human = (s: string) =>
@@ -629,4 +630,4 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(location.pathname === "/sandbox" ? <PilotDesk /> : <App />);
