@@ -56,5 +56,5 @@ def run(args: argparse.Namespace) -> int:
                                 pr_number=ids[3], reviewer_id=ids[4])
         seq, replay = record(store, scope, before, report)
     print(json.dumps({"observation": report, "artifact_sha256": digest(report),
-                      "sequence": seq, "replay": replay}, sort_keys=True))
+                      "sequence": seq, "event_id": f"review-event-{scope}-{seq}", "replay": replay}, sort_keys=True))
     return 0
