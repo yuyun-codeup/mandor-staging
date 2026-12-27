@@ -95,6 +95,7 @@ def main() -> None:
                     "test_canonical_mode_never_calls_direct_provider",
                     "test_tracker_identity_rechecked_before_provider_spend",
                     "test_timeout_never_redispatches_paid_run",
+                    "test_scheduler_receipt_import_into_same_owner_session",
                     "test_cli_provider_once_wrong_cred_and_changed_replay",
                     "test_reconcile_already_billed_native_result_after_disable"}
         if not required <= names or any(any(row.find(t) is not None for t in (
