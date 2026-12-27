@@ -142,3 +142,46 @@ Referensi: [manual CLI resmi](https://orca.dev/docs/cli/reference),
 sintetis, bukan rekaman sesi desktop langsung. Kompatibilitas binary/desktop
 sesungguhnya masih menunggu smoke test operator pada OS dan versi yang dipin.
 Tidak ada izin produksi atau bukti provider asli dari tes ini.
+
+
+## Hubungkan hasil satu agen ke desktop Orca
+
+`agent-handoff` tidak menyalakan agen atau terminal dari Orca. Pilih profil
+desktop **lokal terisolasi** di atas dan buka repo yang sama secara manual.
+Jika perlu terminal, pilih sendiri satu terminal di profil tersebut. Mandor
+tidak membaca terminal, riwayat sesi, prompt, atau daftar host. Commit yang
+disetujui di `scope.primary_head` wajib sama dengan hasil `git rev-parse HEAD`
+repo terdaftar (klon mandiri). File yang diperiksa adalah blob Git di commit itu,
+bukan isi working tree yang belum di-commit.
+
+1. Jalankan **satu** tugas coding agent dengan izin dan batas biaya terpisah.
+   `mandor codex`, `mandor claude` dan `mandor grok-review` menghasilkan
+   receipt serta teks hasil lokal. Jangan jalankan tugas berbayar kedua hanya
+   untuk membuat handoff. Jangan eksekusi teks/proposal.
+2. Untuk Codex gunakan `mandor codex receipt --state-dir "$STATE" --project "$PROJECT" --run-key "$KEY" --output "$PRIVATE/review.txt"`
+   dengan stdout disimpan ke `"$PRIVATE/receipt.json"`. Buat `$PRIVATE` baru
+   dengan mode 0700 dan `umask 077` dahulu. Untuk Claude gunakan
+   `receipt.json` dan `proposal.txt` di direktori run; untuk Grok gunakan
+   `receipt.json` dan `review.txt`. Selalu gunakan file data native yang lengkap,
+   bukan log terminal atau screenshot. Keduanya harus file privat, di luar
+   clone/worktree, tidak berupa link dan hanya dapat ditulis pemilik.
+3. Pada host POSIX dengan desktop sudah hidup, jalankan dengan path absolut:
+
+```sh
+uv run --locked mandor orca agent-handoff --allow-local-read \
+  --provider codex --run-key "$KEY" --file "$FILE" --source-sha256 "$SOURCE_SHA256" \
+  --receipt "$PRIVATE/receipt.json" --artifact "$PRIVATE/review.txt"
+```
+
+Tiga sumber dipisahkan: Orca memberikan status desktop/registrasi repo;
+Git lokal memberikan commit + digest file; operator memasok receipt dan teks
+hasil yang cocok dengan project, run, provider, input, serta digest hasil.
+Owner dapat membuat file lokal sendiri: ini **bukan** bukti independen bahwa
+provider dipanggil, model tertentu menghasilkan teks, atau sesi Orca
+menjalankannya. Handoff tidak membaca credential, membuka terminal, memanggil
+provider, menulis file, mengirim hasil review, menerapkan patch, atau memberi
+izin rilis. Untuk membuktikan panggilan nyata, operator/reviewer menyimpan
+bukti provider terpisah saat pilot. Ganti profil/HEAD, hasil hilang/rusak,
+receipt belum sukses, issuer berbeda, atau plugin dinonaktifkan: perbaiki
+binding atau ambil kembali hasil tugas yang sama; **jangan** ulangi panggilan
+berbayar secara otomatis.
