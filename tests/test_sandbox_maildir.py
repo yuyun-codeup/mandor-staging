@@ -67,10 +67,7 @@ def test_visibility_recovery_without_redelivery(enrolled, missing):
         with store.transaction() as con:
             con.execute("CREATE TRIGGER interrupt BEFORE INSERT ON outbox_deliveries BEGIN "
                         "SELECT RAISE(ABORT,'simulated crash'); END")
-        import sqlite3
-
-        with pytest.raises(sqlite3.IntegrityError):
-            deliver(store, "demo", EVENT, maildir)
+        assert deliver(store, "demo", EVENT, maildir) == "unknown"
         with store.transaction() as con:
             con.execute("DROP TRIGGER interrupt")
     file, = (maildir / "new").iterdir()
