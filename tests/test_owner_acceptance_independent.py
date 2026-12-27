@@ -14,7 +14,7 @@ from mandor.sandbox_config import CONFIG, WORKFLOW
 REPO = "/repos/qa-fixture/sandbox"
 RUN = 9
 ISSUE = 3
-MODEL = "grok-4.7"
+MODEL = "grok-4.20-0309-reasoning"
 SOURCE = b"def increment(value):\n    return value + 1\n"
 
 
@@ -130,6 +130,55 @@ def test_timeout_never_redispatches_paid_run(operator, monkeypatch):
         assert run("recover-code")[0] != 0
         assert paid()[0] != 0 and len(calls) == 1
     assert not (session / "result.txt").exists() and not (session / "coding.json").exists()
+
+
+def test_scheduler_receipt_import_into_same_owner_session(operator, tmp_path, monkeypatch, capsys):
+    from test_grok_review import peer
+
+    start, run, paid, _, _, _, session = operator
+    start("canonical")
+    assert run("source-observe", "--allow-github-read")[0] == 0
+    run_key = run("status")[1]["coding_run_key"]
+    project = "qa-test"
+    root = tmp_path / "canonical-state"
+    root.mkdir(mode=0o700)
+    private = tmp_path / "enrollment"
+    private.mkdir(mode=0o700)
+    registry, account = private / "plugins.sqlite", private / "account.json"
+    repo = tmp_path / "checkout"
+    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+    def cli(*args):
+        code = main([str(x) for x in args])
+        out = capsys.readouterr()
+        assert code == 0, (args[0:2], out.err)
+        return json.loads(out.out)
+
+    reg = ["plugins", "--db", registry, "--project", project]
+    cli(*reg, "install", "grok-review", "--ref", "mode_ref=policy://operator/consent")
+    cli(*reg, "enable", "grok-review", "--expected", 1)
+    cli(*reg, "pin", "grok-review", "--run", run_key)
+    scope = ["--project", project, "--provider", "grok", "--account-file", account]
+    task = [*scope, "--run", run_key, "--checkout", repo, "--state-dir", root, "--registry", registry,
+            "--plugin-revision", 2, "--model", MODEL, "--commit", head, "--file", "subject.py",
+            "--sha256", hashlib.sha256(SOURCE).hexdigest()]
+    with peer(monkeypatch) as calls:
+        cli("owner-task", "bind-credential", *scope)
+        cli("owner-task", "enqueue", *task)
+        assert not calls
+        cli("owner-task", "execute", *task, "--allow-provider", "--share-file", "--accept-cost")
+        state = cli("owner-task", "status", "--state-dir", root, "--project", project, "--run", run_key)
+        assert state["attempt_state"] == "succeeded" and state["task_state"] == "review"
+        assert state["gate_state"] == "waiting" and len(calls) == 1
+        rc, proof = run("import-canonical", "--state-dir", root)
+        assert rc == 0 and proof["run_id"] == run_key and proof["receipt_sha256"] == state["receipt_sha256"]
+        assert proof["artifact_sha256"] == hashlib.sha256((session / "result.txt").read_bytes()).hexdigest()
+        assert run("archive", "--confirm-artifact", proof["artifact_sha256"])[0] == 0
+        assert paid()[0] != 0 and len(calls) == 1
+    status = run("status")[1]
+    assert status["steps"]["canonical_scheduler"] == "canonical_task_run_attempt_observed_at_import"
+    assert status["steps"]["local_cas"] == "local_bytes_verified_at_archive"
+    assert status["publish_authorized"] is False and status["release_authorized"] is False
 
 
 def _no_paid_transport(*args, **kwargs):
