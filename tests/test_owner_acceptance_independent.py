@@ -209,5 +209,64 @@ def test_scheduler_receipt_import_into_same_owner_session(operator, tmp_path, mo
     assert status["publish_authorized"] is False and status["release_authorized"] is False
 
 
+@pytest.mark.parametrize("order", ["import_first", "enqueue_first"])
+def test_prior_canonical_receipt_cannot_authorize_new_route(operator, tmp_path, monkeypatch, capsys, order):
+    """Two genuinely distinct private registries must not turn one review into a second charge."""
+    from test_grok_review import peer
+
+    start, run, _, _, _, session = operator
+    start("canonical")
+    assert run("source-observe", "--allow-github-read")[0] == 0
+    project, key = "qa-test", run("status")[1]["coding_run_key"]
+    repo = tmp_path / "checkout"
+    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    checksum = hashlib.sha256(SOURCE).hexdigest()
+    selections = []
+
+    def cli(*args):
+        code = main([str(x) for x in args])
+        captured = capsys.readouterr()
+        assert code == 0, captured.err
+        return json.loads(captured.out)
+
+    with peer(monkeypatch) as wire:
+        for suffix in ("external", "session"):
+            parent = tmp_path / suffix
+            parent.mkdir(mode=0o700)
+            state = parent / "state"
+            state.mkdir(mode=0o700)
+            registry, account = parent / "registry.sqlite", parent / "account.json"
+            reg = ["plugins", "--db", registry, "--project", project]
+            cli(*reg, "install", "grok", "--ref", "mode_ref=policy://operator/consent")
+            cli(*reg, "enable", "grok", "--expected", 1)
+            cli(*reg, "pin", "grok", "--run", key)
+            cli("owner-task", "bind-credential", "--project", project, "--provider", "grok",
+                "--account-file", account)
+            selections.append(["--state-dir", state, "--registry", registry, "--account-file", account,
+                               "--plugin-revision", 2])
+        external, selected = selections
+        external_task = [*external, "--project", project, "--run", key, "--provider", "grok",
+                         "--model", MODEL, "--checkout", repo, "--commit", head, "--file", "subject.py",
+                         "--sha256", checksum]
+        if order == "enqueue_first":
+            assert run("canonical-enqueue", *selected)[0] == 0
+        cli("owner-task", "enqueue", *external_task)
+        cli("owner-task", "execute", *external_task, "--allow-provider", "--share-file", "--accept-cost")
+        assert len(wire) == 1
+        imported, _ = run("import-canonical", "--state-dir", external[1])
+        if order == "enqueue_first":
+            assert imported != 0
+            assert not (session / "coding.json").exists()
+            assert cli("owner-task", "status", "--project", project, "--run", key,
+                       "--state-dir", selected[1])["attempt_state"] == "pending"
+        else:
+            assert imported == 0
+            # Submitting a fresh selection after accepting historical work cannot buy another result.
+            run("canonical-enqueue", *selected)
+            run("canonical-execute", "--allow-github-read", "--confirm-sha256", checksum,
+                "--allow-provider", "--share-file", "--accept-cost")
+        assert len(wire) == 1
+
+
 def _no_paid_transport(*args, **kwargs):
     raise AssertionError("unexpected provider connection in a denied operation")
