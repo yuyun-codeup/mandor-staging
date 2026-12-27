@@ -5,14 +5,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
+from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from mandor.orca import local
 from mandor.orca.contract import CAPABILITY, VERSION, OrcaError, Scope, doc, project_snapshot
+from mandor.orca.handoff import Selection, check_receipt
 from mandor.orca.service import OrcaObserver
 
 
@@ -347,3 +351,112 @@ def test_worktree_pending_deletion_is_not_reported_as_current(scope, packet, key
     packet["listing"]["result"]["worktrees"][1]["git"][key] = True
     with pytest.raises(OrcaError, match="stale_worktree"):
         project_snapshot(packet, scope, now=10_000)
+
+
+def handoff_inputs(tmp_path, scope, provider):
+    repo = Path(scope.repo_root)
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    code = b"def count(items):\n    return len(items)\n"
+    (repo / "small.py").write_bytes(code)
+    subprocess.run(["git", "-C", str(repo), "add", "small.py"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=QA", "-c",
+                    "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm",
+                    "test fixture"], check=True)
+    commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]).decode().strip()
+    scoped = replace(scope, primary_head=commit)
+    selected = Selection(provider, "task-1", "small.py", hashlib.sha256(code).hexdigest(),
+                         tmp_path / "receipt", tmp_path / "artifact")
+    text = b"PRIVATE-SUGGESTION"
+    selected.artifact.write_bytes(text)
+    selected.artifact.chmod(0o600)
+    metadata = {
+        "schema": 1, "project_id": scoped.project, "run_key": selected.run_key,
+        "input_sha256": selected.source_sha256, "commit_sha": commit,
+        "artifact_sha256": hashlib.sha256(text).hexdigest(), "publish_authorized": False,
+        "release_authorized": False,
+    }
+    profiles = {
+        "codex": {"source": "owner_codex_cli", "provider": "openai", "adapter": "codex_cli",
+                      "state": "review_pending", "model": "gpt-5", "cli_version": "0.180.0",
+                      "model_binding": "requested_or_dated_provider_model", "replayed": True},
+        "claude": {"source": "operator_invoked", "provider": "anthropic", "adapter": "claude-code",
+                       "state": "succeeded", "model": "haiku", "cli_version": "2.1.358",
+                       "reason": "proposal_saved", "review_pending": True,
+                       "source_name_sha256": hashlib.sha256(b"small.py").hexdigest()},
+        "grok": {"source": "owner_grok_xai_responses", "provider": "grok", "adapter": "xai_responses",
+                     "state": "review_pending", "model": "grok-4", "attempt": 1},
+    }
+    selected.receipt.write_text(json.dumps(metadata | profiles[provider]))
+    selected.receipt.chmod(0o600)
+    return scoped, selected
+
+
+@pytest.mark.parametrize("provider", ["codex", "claude", "grok"])
+def test_desktop_handoff_with_real_local_git_and_recorded_provider(
+    scope, fake_cli, monkeypatch, tmp_path, provider
+):
+    scope, selected = handoff_inputs(tmp_path, scope, provider)
+    trust_test_launcher(fake_cli, monkeypatch)
+    obs = OrcaObserver(Mock(), Mock(), scope, desktop=fake_cli)
+    with pytest.raises(OrcaError, match="local_read_not_authorized"):
+        obs.handoff(selected)
+    assert not (fake_cli.profile / "calls").exists()
+    out = obs.handoff(selected, allow_local_read=True)
+    assert out["desktop"]["source"] == "local_cli" and out["provider_profile"] == provider
+    assert out["new_provider_calls"] == 0 and out["decision"] == "HOLD"
+    assert out["session_discovery"] == "not_performed" and not out["agent_invoked_by_orca"]
+    assert not out["independently_attested_provider_call"] and not out["release_authorized"]
+    assert len((fake_cli.profile / "calls").read_text().splitlines()) == 4
+    for private in ("PRIVATE", str(tmp_path), selected.file, selected.run_key, scope.repo_id):
+        assert private not in json.dumps(out)
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("state", "unknown"), ("project_id", "foreign"), ("run_key", "other"),
+    ("schema", True), ("release_authorized", 0), ("provider", "other"),
+    ("input_sha256", "f" * 64), ("artifact_sha256", "f" * 64),
+    ("commit_sha", "f" * 40), ("extra_untrusted_text", "do not display"),
+])
+def test_handoff_invalid_receipt_never_starts_desktop(scope, fake_cli, tmp_path, key, value):
+    scope, chosen = handoff_inputs(tmp_path, scope, "codex")
+    record = json.loads(chosen.receipt.read_text())
+    record[key] = value
+    chosen.receipt.write_text(json.dumps(record))
+    with pytest.raises(OrcaError):
+        OrcaObserver(Mock(), Mock(), scope, desktop=fake_cli).handoff(chosen, allow_local_read=True)
+    assert not (fake_cli.profile / "calls").exists()
+
+
+def test_handoff_private_regular_files_and_no_workspace_reads(scope, tmp_path):
+    scope, selected = handoff_inputs(tmp_path, scope, "claude")
+    link = tmp_path / "link"
+    link.symlink_to(selected.artifact)
+    with pytest.raises(OrcaError):
+        check_receipt(scope, replace(selected, artifact=link))
+    hard = tmp_path / "hard"
+    os.link(selected.artifact, hard)
+    with pytest.raises(OrcaError, match="unsafe_evidence"):
+        check_receipt(scope, selected)
+    hard.unlink()
+    selected.artifact.chmod(0o644)
+    with pytest.raises(OrcaError):
+        check_receipt(scope, selected)
+    with pytest.raises(OrcaError, match="outside_workspace"):
+        check_receipt(scope, replace(selected, artifact=Path(scope.repo_root) / "small.py"))
+
+
+def test_handoff_real_git_drift_and_plugin_binding_change(scope, fake_cli, monkeypatch, tmp_path):
+    scope, selected = handoff_inputs(tmp_path, scope, "codex")
+    trust_test_launcher(fake_cli, monkeypatch)
+    registry = Mock()
+    registry.require.side_effect = [Mock(revision=2), Mock(revision=2), Mock(revision=3)]
+    with pytest.raises(OrcaError, match="plugin_revision_changed"):
+        OrcaObserver(registry, Mock(), scope, desktop=fake_cli).handoff(selected, allow_local_read=True)
+    subprocess.run(["git", "-C", scope.repo_root, "-c", "user.name=QA", "-c",
+                    "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit",
+                    "--allow-empty", "-qm", "new HEAD"], check=True)
+    calls = (fake_cli.profile / "calls").read_bytes()
+    with pytest.raises(OrcaError, match="reviewed_git_binding_mismatch"):
+        OrcaObserver(Mock(), Mock(), scope, desktop=fake_cli).handoff(selected, allow_local_read=True)
+    assert (fake_cli.profile / "calls").read_bytes() == calls
