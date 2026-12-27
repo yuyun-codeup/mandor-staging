@@ -564,7 +564,7 @@ def notify(args, pins):
     return {"state": "local_maildir_delivered", "event_id": record["event_id"], **HOLD}
 
 
-def canonical(args, pins):
+def canonical_inputs(args, pins):
     """Read canonical task/run/attempt and the native artifact; never launch a model."""
     from mandor.owner_task import export_review, read_status
 
@@ -601,6 +601,13 @@ def canonical(args, pins):
         need(
             isinstance(proof.get(key), str) and 1 <= len(proof[key]) <= 160, "invalid_canonical_id"
         )
+    return proof, receipt, data, checked
+
+
+def canonical(args, pins, *, verified=None):
+    proof, receipt, data, checked = (
+        verified if verified is not None else canonical_inputs(args, pins)
+    )
     root = args.session
     for name, val in (("result.txt", data),):
         loc = root / name

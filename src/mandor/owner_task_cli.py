@@ -110,9 +110,12 @@ def _validate_pin(reg, who, s, *, history_only=False):
         raise tasks.OwnerError("wrong_historical_pin")
     if history_only:
         return
-    active = reg.require(who, s.project, plugin, manifest.capabilities[0])
-    if pinned != active or active.revision != s.plugin_revision:
-        raise tasks.OwnerError("plugin_pin_not_current")
+    try:
+        reg.live_pin(who, s.project, s.run, plugin, s.plugin_revision)
+    except PluginError as exc:
+        if exc.reason == "offline_only":
+            raise tasks.OwnerError("offline_plugin_not_eligible_for_owner_task") from None
+        raise
 
 
 def _verify_admission(reg, s, receipt):

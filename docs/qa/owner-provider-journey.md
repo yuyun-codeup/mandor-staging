@@ -69,7 +69,7 @@ N=(uv run --locked mandor)
 "${M[@]}" status --session "$SESSION"
 ~~~
 
-3. Setelah membaca byte sumber, verifikasi issuer/repo/akun, model, dan biaya. Hanya langkah berikut yang boleh meminta provider. Untuk Codex/Claude tentukan `TOOL=(--tool "$PINNED_TOOL")`; untuk Grok gunakan array kosong `TOOL=()`. Tiga pilihan menggunakan pin proyek, file dan SHA sesi; **tidak** melakukan tiga panggilan sekaligus.
+3. Setelah membaca byte sumber, verifikasi issuer/repo/akun, model, dan biaya. Hanya langkah berikut yang boleh meminta provider. Untuk Codex/Claude tentukan `TOOL=(--tool "$PINNED_TOOL")`; untuk Grok gunakan array kosong `TOOL=()`. Mandor memeriksa hash/ukuran arsip atau binary yang dipin sebelum reservasi; Docker dan image terpin untuk Codex tetap perlu disiapkan di mesin operator. Salah revisi/credential lokal atau file tool dapat dikoreksi sebelum ada panggilan. Tiga pilihan menggunakan pin proyek, file dan SHA sesi; **tidak** melakukan tiga panggilan sekaligus.
 
 ~~~bash
 "${M[@]}" canonical-execute --session "$SESSION" "${TOOL[@]}" --confirm-sha256 "$SHA" \
@@ -78,7 +78,7 @@ N=(uv run --locked mandor)
 "${M[@]}" registry --session "$SESSION" --registry "$REGISTRY"
 ~~~
 
-`pending` berarti belum diselesaikan; `succeeded` + gate `waiting` berarti ada byte untuk ditinjau, **bukan persetujuan**. `registry_admission_bound_to_native_receipt` bermakna identitas provider, kapabilitas, scope SHA, dan revisi cocok, bukan bukti terpisah dari vendor. Jika tidak pasti, gunakan `canonical-reconcile --session "$SESSION"` (hanya observasi/pemulihan) dan periksa histori akun. Jangan mengganti direktori state/registry atau membayar ulang untuk mendapatkan status. Untuk hasil task yang telah dijalankan dengan `owner-task` asli, `import-canonical --session "$SESSION" --state-dir "$STATE"` membaca task, run, attempt, receipt dan byte tanpa permintaan baru.
+`pending` berarti belum diselesaikan; `succeeded` + gate `waiting` berarti ada byte untuk ditinjau, **bukan persetujuan**. `registry_admission_bound_to_native_receipt` bermakna identitas provider, kapabilitas, scope SHA, dan revisi cocok, bukan bukti terpisah dari vendor. Jika tidak pasti, gunakan `canonical-reconcile --session "$SESSION"` (hanya observasi/pemulihan) dan periksa histori akun. Jangan mengganti direktori state/registry atau membayar ulang untuk mendapatkan status. Impor hasil dari state lama dan pembuatan antrean baru adalah pilihan yang saling meniadakan: asal state disegel sebelum byte pertama disalin, bahkan bila proses terputus. Ulangi impor dengan **direktori asli yang sama**; jangan membuat antrean/registry kedua untuk mendapatkan hasil yang sudah ada. Untuk hasil task yang telah dijalankan dengan `owner-task` asli, `import-canonical --session "$SESSION" --state-dir "$STATE"` membaca task, run, attempt, receipt dan byte tanpa permintaan baru.
 
 4. Untuk melihat **task tersebut** alih-alih sampel, siapkan aset ReUI yang sesuai dengan versi Mandor. `canonical-desk` membuat satu snapshot baru di direktori privat di luar state dan menguji pembacaan proyeksi. Jalankan argv loopback yang dicetak, lalu buka URL sesi lokal yang dicetak launcher. Jangan meneruskan URL token. Ini tidak meluncurkan browser sendiri.
 

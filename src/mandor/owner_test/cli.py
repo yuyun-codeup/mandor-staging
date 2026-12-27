@@ -408,7 +408,12 @@ def status(session, pins):
     from .session import run_key
 
     next_step = _next(marked, pins["provider"], pins["execution_mode"])
-    if (session / "canonical-route.json").exists() and marked["coding"] == "not_run":
+    if (session / "canonical-import.json").exists() and marked["canonical_scheduler"] == "not_run":
+        next_step = {
+            "step": "import-canonical",
+            "needs": "resume from the same verified private state; no provider or paid route",
+        }
+    elif (session / "canonical-route.json").exists() and marked["coding"] == "not_run":
         from mandor.owner_task import read_status
 
         route = read_json(session / "canonical-route.json")
@@ -572,14 +577,9 @@ def run(args):
                     else optional.webhook(args, pins)
                 )
             elif args.step == "import-canonical":
-                need(pins["execution_mode"] == "canonical", "direct_route_only")
-                steps.check_issue(args.session, pins)
-                need(
-                    status(args.session, pins)["steps"]["source_actions"]
-                    == "provider_observation_succeeded",
-                    "source_actions_not_verified",
-                )
-                out = steps.canonical(args, pins)
+                from . import canonical
+
+                out = canonical.import_existing(args, pins)
             elif args.step == "archive":
                 out = steps.archive(args, pins)
             elif args.step in ("s3-put", "s3-read"):

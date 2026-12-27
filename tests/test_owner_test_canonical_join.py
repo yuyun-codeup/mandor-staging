@@ -4,8 +4,11 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from test_owner_test_journey import controlled_coding
@@ -159,6 +162,21 @@ def test_full_canonical_owner_journey(
             "--accept-cost",
             *tool,
         ]
+        if provider == "codex":
+            from mandor import codex_runtime
+
+            tool[1].write_bytes(b"controlled offline Codex tool archive")
+            raw = tool[1].read_bytes()
+            monkeypatch.setattr(
+                codex_runtime,
+                "native_asset",
+                lambda: ("controlled", len(raw), hashlib.sha256(raw).hexdigest()),
+            )
+        if tool:
+            invalid = tmp_path / "unverified-tool"
+            invalid.write_bytes(b"wrong native release")
+            wizard("canonical-execute", *flags[:-2], "--tool", invalid, code=2)
+            assert not calls and not (session / "canonical-admission.json").exists()
         key = {
             "grok": "MANDOR_XAI_API_KEY",
             "claude": "ANTHROPIC_API_KEY",
@@ -175,11 +193,129 @@ def test_full_canonical_owner_journey(
         wizard("canonical-execute", *flags, code=2)
         assert not calls and not (session / "canonical-admission.json").exists()
         routes[f"{ROOT}/issues/8"]["id"] = 850
+        imported = tmp_path / "independent-session-before-enqueue"
+        imported.mkdir(mode=0o700)
+        # These are pre-dispatch owner artifacts from init+source-observe, not a copied reservation.
+        for file in (
+            "selection.json",
+            "selection-seal.json",
+            "source-target.json",
+            "source-actions.json",
+            "issue.json",
+        ):
+            shutil.copyfile(session / file, imported / file)
+            (imported / file).chmod(0o600)
+        assert (
+            wizard("import-canonical", "--state-dir", other, code=2)["reason"]
+            == "canonical_import_outside_route"
+        )
         report = wizard("canonical-execute", *flags)
         assert report["attempt_state"] == "succeeded" and report["gate_state"] == "waiting"
         assert len(calls) == 1
         assert wizard("canonical-execute", *flags)["artifact_sha256"] == report["artifact_sha256"]
         assert len(calls) == 1
+
+        def independent(step, *args, code=0):
+            return cli("owner-test", step, "--session", imported, *args, code=code)
+
+        # A read interrupted after selecting valid A must never turn into paid dispatch B.
+        from mandor.owner_test import steps
+
+        def crash_after_origin(*args, **kwargs):
+            raise OSError("simulated interruption after committing imported origin")
+
+        with monkeypatch.context() as interrupted:
+            interrupted.setattr(steps, "canonical", crash_after_origin)
+            independent("import-canonical", "--state-dir", baseline, code=2)
+        assert (imported / "canonical-import.json").exists() and not (
+            imported / "coding.json"
+        ).exists()
+        assert independent("status")["next"]["step"] == "import-canonical"
+        independent("canonical-enqueue", "--state-dir", other, *common, code=2)
+        assert len(calls) == 1 and not list(other.iterdir())
+
+        if provider == "grok":
+            # True separate processes compete for one initially undecided session,
+            # a different valid registry and state root (not mere sequential mocks).
+            race = tmp_path / "racing-session"
+            race.mkdir(mode=0o700)
+            for file in (
+                "selection.json",
+                "selection-seal.json",
+                "source-target.json",
+                "source-actions.json",
+                "issue.json",
+            ):
+                shutil.copyfile(session / file, race / file)
+                (race / file).chmod(0o600)
+            db2 = tmp_path / "second-registry.sqlite"
+            other_reg = ["plugins", "--project", project, "--db", db2]
+            cli(*other_reg, "install", plugin, "--ref", "mode_ref=policy://operator/consent")
+            cli(*other_reg, "enable", plugin, "--expected", 1)
+            cli(*other_reg, "pin", plugin, "--run", run)
+            route_b = tmp_path / "other-ready-state"
+            route_b.mkdir(mode=0o700)
+
+            def separate(argv):
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "mandor",
+                        "owner-test",
+                        argv[0],
+                        "--session",
+                        str(race),
+                        *(str(x) for x in argv[1:]),
+                    ],
+                    cwd=tmp_path,
+                    env={
+                        **os.environ,
+                        "PYTHONPATH": os.pathsep.join(str(x) for x in sys.path if x),
+                    },
+                    capture_output=True,
+                    timeout=15,
+                    check=False,
+                )
+
+            cmds = [
+                ["import-canonical", "--state-dir", baseline],
+                [
+                    "canonical-enqueue",
+                    "--registry",
+                    db2,
+                    "--account-file",
+                    account,
+                    "--state-dir",
+                    route_b,
+                    "--plugin-revision",
+                    2,
+                ],
+            ]
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                ran = list(workers.map(separate, cmds))
+            assert sorted(o.returncode for o in ran) == [0, 2], [
+                (o.returncode, o.stderr[:100]) for o in ran
+            ]
+            assert (race / "canonical-import.json").exists() != (
+                race / "canonical-route.json"
+            ).exists()
+            assert not (race / "canonical-admission.json").exists() and len(calls) == 1
+        independent("import-canonical", "--state-dir", baseline)
+        assert (
+            independent("import-canonical", "--state-dir", baseline)["artifact_sha256"]
+            == report["artifact_sha256"]
+        )
+        assert (
+            independent("canonical-enqueue", "--state-dir", other, *common, code=2)["reason"]
+            == "completed_or_imported_task_cannot_be_redispatched"
+        )
+        independent("canonical-execute", *flags, code=2)
+        assert (
+            independent("import-canonical", "--state-dir", other, code=2)["reason"]
+            == "canonical_import_origin_differs"
+        )
+        assert len(calls) == 1 and not list(other.iterdir())
     observed = wizard("registry", "--registry", db)
     assert (
         observed["capability"] == capability
