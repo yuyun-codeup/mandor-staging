@@ -86,8 +86,8 @@ jobs:
           test "${#wheel[@]}" = 1
           uv pip install --offline --no-index --no-deps --reinstall --python .venv/bin/python "${wheel[0]}"
           .venv/bin/python -I -c 'import mandor,sys; from pathlib import Path; assert Path(mandor.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())'
-          .venv/bin/python -I tools/check_installed_owner_journey.py --checkout "$GITHUB_WORKSPACE"
           .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python -I tools/check_installed_owner_journey.py --checkout "$GITHUB_WORKSPACE"
           .venv/bin/python tools/check_sandbox_desk.py --output "$RUNNER_TEMP/uat-browser-proof"
       - name: Assemble allowlisted runnable bundle (not receipts or screenshots)
         shell: bash
