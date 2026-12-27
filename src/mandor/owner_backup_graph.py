@@ -123,6 +123,14 @@ def graph(con, root, pins, expected_schema):
         maximum = 4 if t in ("audit_records", "outbox_events") else 1
         group = [dict(row) for row in con.execute(f"SELECT * FROM {t} ORDER BY 1 LIMIT {maximum+1}")]
         _need(1 <= len(group) <= maximum)
+        if t == "owner_task_intents":
+            allowed = {"project", "run", "selection", "bound_hash", "native_receipt", "receipt_sha", "artifact_sha"}
+            _need(set(group[0]) in (allowed, allowed | {"native_slot"}))
+            if "native_slot" in group[0]:
+                # A claim nonce is transient execution custody, not historical evidence.
+                slot = group[0]["native_slot"]
+                _need(slot is None or isinstance(slot, str) and len(slot) <= 128)
+                group[0]["native_slot"] = None
         rows[t] = group
     status, native, data = tasks._snapshot(con, root, project, run)
     _need(native is not None and data is not None)

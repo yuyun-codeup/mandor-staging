@@ -115,6 +115,26 @@ def _validate_pin(reg, who, s, *, history_only=False):
         raise tasks.OwnerError("plugin_pin_not_current")
 
 
+def _verify_admission(reg, s, receipt):
+    from mandor.plugins.provenance import receipt_scope_sha256
+
+    _, auditor = local_principal(s.project, auditing=True)
+    plugin = tasks._PROFILES[s.provider]
+    admission = reg.admission(auditor, s.project, s.run, plugin)
+    if (
+        admission.get("source") != "local_plugin_admission"
+        or admission.get("project_id") != s.project
+        or admission.get("run_key") != s.run
+        or admission.get("plugin_id") != plugin
+        or admission.get("revision") != s.plugin_revision
+        or admission.get("publish_authorized") is not False
+        or admission.get("release_authorized") is not False
+        or not admission.get("receipt_scope_sha256")
+        or admission["receipt_scope_sha256"] != receipt_scope_sha256(plugin, receipt)
+    ):
+        raise tasks.OwnerError("native_evidence_has_no_matching_admission")
+
+
 def _native_dir(root, provider, *, create=False):
     target = root / ("provider-" + provider)
     if create:
@@ -200,19 +220,33 @@ def _native_artifact(root, s):
 def _dispatch(args):
     if args.action == "bind-credential":
         return _bind(args)
+    if args.action == "seal-desk":
+        from mandor.owner_task_desk import seal
+
+        return seal(args.state_dir, args.project, args.run, args.output)
     if args.action == "status":
         return tasks.read_status(args.state_dir, args.project, args.run)
     execute = args.action == "execute"
     if execute and not (args.allow_provider and args.share_file and args.accept_cost):
         raise tasks.OwnerError("provider_file_and_cost_consent_required")
-    s = _selection(args, verify_key=execute)
-    access, who = local_principal(s.project)
+    # An inactive or foreign plugin cannot cause a credential/source read.
+    _location(args.registry, directory=False, private=True)
+    access, who = local_principal(args.project)
     with PluginRegistry(args.registry, access=access, create=False, read_only=not execute) as reg:
-        _validate_pin(reg, who, s, history_only=args.action == "reconcile")
+        _validate_pin(reg, who, args, history_only=args.action == "reconcile")
+        s = _selection(args, verify_key=execute)
         if args.action == "enqueue":
             return tasks.enqueue(args.state_dir, s)
         if args.action == "reconcile":
-            receipt, content = _native_artifact(args.state_dir, s)
+            snapshot = tasks.observe_after_restart(args.state_dir, s)
+            if snapshot["attempt_state"] != "unknown":
+                return snapshot
+            try:
+                receipt, content = _native_artifact(args.state_dir, s)
+            except (OSError, ValueError, TypeError):
+                # No matching native record is not evidence of non-execution.
+                return snapshot
+            _verify_admission(reg, s, receipt)
             return tasks.reconcile(args.state_dir, s, receipt, content)
         # Explicitly resolve bundled entry point before reserving. Never fallback to a fake runner.
         from mandor.plugins.live import invoke_pinned
@@ -249,6 +283,7 @@ def _dispatch(args):
                 ):
                     if result.receipt.get(key) != receipt.get(key):
                         raise tasks.OwnerError("native_observation_mismatch")
+                _verify_admission(reg, s, receipt)
                 tasks.complete(store, args.state_dir, s, fence, receipt, content)
             except Exception:  # noqa: BLE001 - uncertain provider outcomes must never retry.
                 tasks.unknown(store, s, fence, tasks._now())
@@ -260,16 +295,19 @@ def add_parser(commands):
         "owner-task", help="one owner-authorized canonical coding task", allow_abbrev=False
     )
     actions = root.add_subparsers(dest="action", required=True)
-    for action in ("bind-credential", "enqueue", "execute", "status", "reconcile"):
+    for action in ("bind-credential", "enqueue", "execute", "status", "reconcile", "seal-desk"):
         p = actions.add_parser(action, allow_abbrev=False)
         p.add_argument("--project", required=True)
-        if action != "status":
+        if action not in {"status", "seal-desk"}:
             p.add_argument("--provider", choices=tuple(_NAMES), required=True)
             p.add_argument("--account-file", type=Path, required=True)
         if action == "bind-credential":
             continue
         p.add_argument("--state-dir", type=Path, required=True)
         p.add_argument("--run", required=True)
+        if action == "seal-desk":
+            p.add_argument("--output", type=Path, required=True)
+            continue
         if action == "status":
             continue
         p.add_argument("--checkout", type=Path, required=True)

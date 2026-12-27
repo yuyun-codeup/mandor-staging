@@ -1,0 +1,51 @@
+name: Codex CLI isolated compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor/codex*"
+      - "src/mandor/plugins/**"
+      - "tools/check_codex_cli.py"
+      - "examples/codex/sample.py"
+      - ".github/workflows/codex-cli-compatibility.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/mandor/codex*"
+      - "src/mandor/plugins/**"
+      - "tools/check_codex_cli.py"
+      - "examples/codex/sample.py"
+      - ".github/workflows/codex-cli-compatibility.yml"
+permissions:
+  contents: read
+jobs:
+  actual-cli-no-credentials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare pinned public runtime (no provider account)
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --max-time 150 \
+            -o "$RUNNER_TEMP/codex.tar.gz" https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-unknown-linux-musl.tar.gz
+          docker pull python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - name: Build and install the exact Python wheel
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/codex-dist"
+          uv venv --python 3.11 "$RUNNER_TEMP/codex-venv"
+          uv pip install --offline --no-deps --python "$RUNNER_TEMP/codex-venv/bin/python" "$RUNNER_TEMP"/codex-dist/*.whl
+          SHA="$(sha256sum examples/codex/sample.py | cut -d' ' -f1)"
+          uvx --offline --from "$(ls "$RUNNER_TEMP"/codex-dist/*.whl)" mandor codex plan \
+            --project ci --run-key fixture --model gpt-5.4 --checkout "$GITHUB_WORKSPACE" \
+            --commit "$(git rev-parse HEAD)" --file examples/codex/sample.py --sha256 "$SHA"
+      - name: Run official Codex from installed Mandor and validate private receipt (controlled)
+        run: "$RUNNER_TEMP/codex-venv/bin/python -I tools/check_codex_cli.py $(git rev-parse HEAD) $RUNNER_TEMP/codex.tar.gz"

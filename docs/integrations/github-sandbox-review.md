@@ -59,3 +59,5 @@ Satu perubahan pengamatan menghasilkan satu event lokal `sandbox.review.observed
 di outbox, dalam transaksi yang sama. Payload hanya berisi digest scope/artefak,
 nomor urut, keputusan terbatas dan `publish_authorized=false`. Replay tidak
 menggandakan event. Tidak ada notifikasi eksternal dalam perintah ini.
+
+Lanjutkan ke [notifikasi Maildir lokal](sandbox-maildir.md) dengan event_id yang dikembalikan.
