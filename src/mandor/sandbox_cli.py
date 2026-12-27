@@ -27,6 +27,9 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     from mandor import sandbox_draft_cli
 
     sandbox_draft_cli.add_parser(choices)
+    from mandor import sandbox_maildir_cli
+
+    sandbox_maildir_cli.add_parser(choices)
     from mandor import sandbox_review_cli
 
     sandbox_review_cli.add_parser(choices)
@@ -98,6 +101,10 @@ def run(args: argparse.Namespace) -> int:
             from mandor import sandbox_draft_cli
 
             return sandbox_draft_cli.run(args)
+        if args.sandbox_action in {"notify-init", "notify"}:
+            from mandor import sandbox_maildir_cli
+
+            return sandbox_maildir_cli.run(args)
         if args.sandbox_action == "review":
             from mandor import sandbox_review_cli
 
