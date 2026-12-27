@@ -233,3 +233,27 @@ def test_expiry_inside_provider_preflight_prevents_first_codex_request(workflow,
     assert cli.main(["owner-task", "execute", *args, *flags]) != 0
     assert calls == []
     assert owner_task.read_status(state, project, run)["recovery"] == "unknown_observe_only"
+
+
+def test_offline_mode_rejects_before_source_credential_or_claim(workflow, monkeypatch, capsys):
+    from mandor import owner_task_cli
+
+    state, project, run, args, flags, _, calls = workflow
+    offline = state.parent / "offline-plugins.sqlite"
+    pl = ["plugins", "--db", str(offline), "--project", project]
+    for cmd in (
+        ["install", "codex-cli", "--ref", "mode_ref=policy://operator/offline"],
+        ["enable", "codex-cli", "--expected", "1"],
+        ["pin", "codex-cli", "--run", run],
+    ):
+        assert cli.main([*pl, *cmd]) == 0, capsys.readouterr().err
+    args = list(args)
+    args[args.index("--registry") + 1] = str(offline)
+    monkeypatch.setattr(
+        owner_task_cli, "_selection", lambda *a, **kw: pytest.fail("offline input read")
+    )
+    for action, extra in (("enqueue", []), ("execute", flags)):
+        assert cli.main(["owner-task", action, *args, *extra]) == 1
+        assert "offline_plugin_not_eligible_for_owner_task" in capsys.readouterr().err
+    assert not calls and owner_task.read_status(state, project, run)["attempt_state"] == "pending"
+    assert not list(state.glob("provider-*"))
