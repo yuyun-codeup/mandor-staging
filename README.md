@@ -52,7 +52,9 @@ jalankan ulang perintah lokal; matriks tetap tersedia di repositori.
 [Uji distribusi dengan uv](docs/qa/uv-distribution-e2e.md) memeriksa CLI dari checkout terkunci
 dan wheel lokal lewat `uvx`. Smoke ini dapat dijalankan sendiri; paket 18 grup memakainya kembali bersama uji workflow Specify dari byte wheel yang sama.
 
-## Bukti staging, pilot asli, dan rilis: HOLD sampai diverifikasi
+## Staging, provider nyata, dan rilis: HOLD
+
+HOLD adalah status **bukti dan keputusan rilis**, bukan perintah untuk melewatkan preflight atau menunda pengujian lokal yang independen.
 
 [#27](https://github.com/yuyun-codeup/mandor-staging/issues/27) dan
 [#72](https://github.com/yuyun-codeup/mandor-staging/issues/72) selesai untuk
