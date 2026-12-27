@@ -15,7 +15,8 @@ import tempfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-WITNESSES = ("test_owner_test_journey.py", "test_owner_acceptance_independent.py")
+WITNESSES = ("test_owner_test_journey.py", "test_owner_acceptance_independent.py",
+             "test_owner_task_cli.py")
 SUPPORT = ("test_grok_review.py", "test_sandbox_draft.py")
 # Runs inside the disposable test directory, not the package or operator's workflow.
 GUARD = '''import ipaddress
@@ -93,7 +94,9 @@ def main() -> None:
                     "test_nonexistent_tracker_never_reaches_paid_adapter",
                     "test_canonical_mode_never_calls_direct_provider",
                     "test_tracker_identity_rechecked_before_provider_spend",
-                    "test_timeout_never_redispatches_paid_run"}
+                    "test_timeout_never_redispatches_paid_run",
+                    "test_cli_provider_once_wrong_cred_and_changed_replay",
+                    "test_reconcile_already_billed_native_result_after_disable"}
         if not required <= names or any(any(row.find(t) is not None for t in (
             "failure", "error", "skipped")) for row in rows):
             raise RuntimeError("an installed-wheel acceptance witness is missing or not green")
