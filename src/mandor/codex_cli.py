@@ -194,6 +194,20 @@ def _emit_receipt(args):
     return receipt
 
 
+def prepare_review(args):
+    """Read and validate a pinned source once; planning never loads a provider credential."""
+    return _plan(args)
+
+
+def execute_review(args, approved_source):
+    """Native execution boundary for both CLI and trusted local registry composition."""
+    return _live(args, approved_source)
+
+
+def load_receipt(args):
+    return _emit_receipt(args)
+
+
 def add_parser(commands):
     cmd = commands.add_parser("codex", help="review one pinned Git blob with an isolated Codex CLI")
     choices = cmd.add_subparsers(dest="codex_action", required=True)
@@ -220,11 +234,11 @@ def add_parser(commands):
 def run(args) -> int:
     try:
         if args.codex_action == "receipt":
-            result = _emit_receipt(args)
+            result = load_receipt(args)
         else:
-            blob, result = _plan(args)
+            blob, result = prepare_review(args)
             if args.codex_action == "run":
-                result = _live(args, blob)
+                result = execute_review(args, blob)
     except ReviewError as exc:
         print(f"mandor: {exc}", file=sys.stderr)
         return 2

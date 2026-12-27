@@ -137,6 +137,19 @@ def main():
             cfg.write_text(json.dumps(CONFIG))
             cfg.chmod(0o600)
             assert call(entry, ["sandbox", "doctor", "--config", str(cfg)]) == 0
+            registry = ["plugins", "--db", str(root / "plugins.db"), "--project", CONFIG["project_id"]]
+            assert call(entry, [*registry, "install", "github-actions", "--ref",
+                                "mode_ref=policy://operator/consent"]) == 0
+            assert call(entry, [*registry, "enable", "github-actions", "--expected", "1"]) == 0
+            assert call(entry, [*registry, "pin", "github-actions", "--run", "verified"]) == 0
+            via_plugin = root / "plugin-observation.json"
+            plugin = [*registry, "invoke", "github-actions", "--run", "verified", "--revision", "2",
+                      *base[2:], "--evidence", str(via_plugin)]
+            assert call(entry, plugin) == 1 and not via_plugin.exists()
+            seen = []
+            with patch("http.client.HTTPSConnection", wire("ok", seen)):
+                assert call(entry, [*plugin, "--allow-network"]) == 0
+            assert len(seen) == 5 and json.loads(via_plugin.read_text()) == EXPECTED
             no = root / "no-opt-in.json"
             assert call(entry, base + ["--evidence", str(no)]) != 0 and not no.exists()
             for scenario, expected_calls in [

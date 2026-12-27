@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import stat
 from collections.abc import Iterator
@@ -13,7 +14,7 @@ from typing import Self
 
 from mandor.project_access import AccessDeniedError, ProjectAccessController, Role
 
-from .catalog import catalog_manifest, checked_config
+from .catalog import LIVE, OPERATOR, catalog_manifest, checked_config
 from .models import (
     PluginAuditEntry,
     PluginBinding,
@@ -42,6 +43,14 @@ _SCHEMA = (
         PRIMARY KEY(project_id,sequence), FOREIGN KEY(project_id,plugin_id,revision)
         REFERENCES plugin_revisions(project_id,plugin_id,revision))""",
 )
+
+
+_ADMISSIONS = """CREATE TABLE plugin_admissions(
+    project_id TEXT NOT NULL, run_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
+    revision INTEGER NOT NULL, target_sha256 TEXT NOT NULL, actor_id TEXT NOT NULL,
+    PRIMARY KEY(project_id,run_id,plugin_id),
+    FOREIGN KEY(project_id,run_id,plugin_id) REFERENCES plugin_pins(project_id,run_id,plugin_id),
+    FOREIGN KEY(project_id,plugin_id,revision) REFERENCES plugin_revisions(project_id,plugin_id,revision))"""
 
 
 def _version(value: object, *, zero: bool = False) -> int:
@@ -101,13 +110,19 @@ class PluginRegistry:
             db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
             app = db.execute("PRAGMA application_id").fetchone()[0]
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if app == _APP_ID and version == 1:
+            if app == _APP_ID and version in (1, 2):
                 tables = {
                     row[0]
                     for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")
                 }
-                if tables != {"plugin_revisions", "plugin_pins", "plugin_audit"}:
+                expected = {"plugin_revisions", "plugin_pins", "plugin_audit"}
+                if version == 2:
+                    expected.add("plugin_admissions")
+                if tables != expected:
                     raise PluginError("unrecognized_store")
+                if version == 1 and not read_only:
+                    db.execute(_ADMISSIONS)
+                    db.execute("PRAGMA user_version=2")
             elif (
                 create
                 and not read_only
@@ -118,7 +133,8 @@ class PluginRegistry:
                 for statement in _SCHEMA:
                     db.execute(statement)
                 db.execute(f"PRAGMA application_id={_APP_ID}")
-                db.execute("PRAGMA user_version=1")
+                db.execute(_ADMISSIONS)
+                db.execute("PRAGMA user_version=2")
             else:
                 raise PluginError("unrecognized_store")
             db.commit()
@@ -425,3 +441,62 @@ class PluginRegistry:
             )
             self._record_audit(who, binding, "pin")
             return binding
+
+    def live_pin(self, who: PluginPrincipal, project: str, run: str, plugin: str, revision: int):
+        self._authorize(who, project, "run")
+        if type(plugin) is not str or plugin not in LIVE:
+            raise PluginError("capability_denied")
+        live = self.require(who, project, plugin, LIVE[plugin])
+        pinned = self.snapshot(who, project, run, plugin)
+        if live != pinned or live.revision != _version(revision):
+            raise PluginError("stale_pin")
+        if dict(live.config) != {"mode_ref": OPERATOR}:
+            raise PluginError("offline_only")
+        return live
+
+    def admit_live(self, who: PluginPrincipal, project: str, run: str, plugin: str,
+                   revision: int, target: str) -> dict[str, object]:
+        """Serialize admission with rollback/disable; do not hold locks over external I/O."""
+        if type(target) is not str or not re.fullmatch("[0-9a-f]{64}", target):
+            raise PluginError("invalid_target")
+        with self._write():
+            self.live_pin(who, project, run, plugin, revision)
+            row = self._db.execute(
+                "SELECT revision,target_sha256,actor_id FROM plugin_admissions "
+                "WHERE project_id=? AND run_id=? AND plugin_id=?", (project, run, plugin)
+            ).fetchone()
+            if row is not None:
+                if (row["revision"], row["target_sha256"], row["actor_id"]) != (revision, target, who.actor_id):
+                    raise PluginError("admission_conflict")
+            else:
+                self._db.execute(
+                    "INSERT INTO plugin_admissions(project_id,run_id,plugin_id,revision,target_sha256,actor_id)"
+                    " VALUES(?,?,?,?,?,?)", (project, run, plugin, revision, target, who.actor_id),
+                )
+            return {"source": "local_plugin_admission", "project_id": project, "run_key": run,
+                    "plugin_id": plugin, "revision": revision, "capability": LIVE[plugin],
+                    "actor_id": who.actor_id, "target_sha256": target, "reused": row is not None,
+                    "publish_authorized": False, "release_authorized": False}
+
+    def admission(self, who: PluginPrincipal, project: str, run: str, plugin: str) -> dict:
+        """Read historical admission, not proof of execution. Never consult credentials."""
+        self._authorize(who, project, "audit")
+        scope_id(run)
+        if plugin not in LIVE:
+            raise PluginError("capability_denied")
+        if self._db.execute("PRAGMA user_version").fetchone()[0] == 1:
+            raise PluginError("admission_not_found")
+        row = self._db.execute(
+            "SELECT revision,target_sha256,actor_id FROM plugin_admissions "
+            "WHERE project_id=? AND run_id=? AND plugin_id=?", (project, run, plugin),
+        ).fetchone()
+        if row is None:
+            raise PluginError("admission_not_found")
+        if (self.snapshot(who, project, run, plugin).revision != _version(row["revision"])
+            or not isinstance(row["target_sha256"], str)
+            or not re.fullmatch("[0-9a-f]{64}", row["target_sha256"])):
+            raise PluginError("invalid_record")
+        return {"source": "local_plugin_admission", "project_id": project, "run_key": run,
+                "plugin_id": plugin, "revision": row["revision"], "capability": LIVE[plugin],
+                "actor_id": scope_id(row["actor_id"]), "target_sha256": row["target_sha256"],
+                "publish_authorized": False, "release_authorized": False}
