@@ -7,8 +7,6 @@ import json
 from pathlib import Path
 
 from mandor.sandbox_config import CONFIG_KEYS, read_json, validate_config, validate_observation
-from mandor.sandbox_review import _id, digest, observe_review
-from mandor.sandbox_review_store import open_store, record, revision
 
 
 def add_parser(choices: argparse._SubParsersAction) -> None:
@@ -25,6 +23,9 @@ def add_parser(choices: argparse._SubParsersAction) -> None:
 
 def run(args: argparse.Namespace) -> int:
     """Exceptions are caught and redacted by the sandbox CLI boundary."""
+    from mandor.sandbox_review import _id, digest, observe_review
+    from mandor.sandbox_review_store import open_store, record, revision
+
     if not args.allow_network:
         raise ValueError("network opt-in required")
     config = validate_config(read_json(args.config))

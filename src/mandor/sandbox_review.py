@@ -19,7 +19,7 @@ def _id(value: object) -> int:
 
 def _mapping(value: object) -> dict[str, Any]:
     if not isinstance(value, dict):
-        raise ValueError("invalid provider object")
+        raise TypeError("invalid provider object")
     return value
 
 

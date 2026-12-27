@@ -5,7 +5,6 @@ import os
 import sqlite3
 
 import pytest
-
 from mandor.sandbox_config import CONFIG, OBSERVATION, WORKFLOW
 from mandor.sandbox_github import SandboxGitHub, SandboxGitHubError
 from mandor.sandbox_review import _review_decision, digest, observe_review
