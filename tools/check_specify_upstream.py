@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import sys
+import tempfile
 from importlib.metadata import distribution
 from pathlib import Path
 
@@ -37,7 +39,23 @@ def check() -> dict:
                 or parsed.version != imported.version or parsed.schema_version != "1.0"
                 or [s["id"] for s in parsed.steps] != [s.id for s in imported.steps]):
             raise ValueError("upstream parser/validator disagreement")
-    return {"source_commit": PIN, "fixture_sha256": SHA, "specify_cli": installed.version,
+    with tempfile.TemporaryDirectory(prefix="mandor-specify-validation-") as directory:
+        root = Path(directory)
+        db = str(root / "plugins.sqlite")
+        cmd = [sys.executable, "-I", "-m", "mandor"]
+        scoped = ["plugins", "--project", "owner", "--db", db]
+        for argv in (scoped + ["install", "specify"],
+                     scoped + ["enable", "specify", "--expected", "1"]):
+            subprocess.run(cmd + argv, cwd=root, check=True, capture_output=True, timeout=20)
+        result = subprocess.run(
+            cmd + ["specify", "validate-upstream", "--project", "owner", "--registry", db],
+            input=raw, check=True, capture_output=True, cwd=root, timeout=20,
+        )
+        operator_report = json.loads(result.stdout)
+    if (operator_report["steps_validated"] != len(imported.steps)
+            or operator_report["upstream_steps_executed"] != 0 or operator_report["release_authorized"]):
+        raise ValueError("installed validator disagreement")
+    return {"owner_validator": operator_report, "source_commit": PIN, "fixture_sha256": SHA, "specify_cli": installed.version,
             "workflow_version": imported.version, "schema": "1.0", "steps": len(imported.steps),
             "original_and_export_valid": True, "upstream_steps_executed": 0,
             "release_decision": "HOLD", "publish_authorized": False}
