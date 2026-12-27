@@ -155,9 +155,9 @@ def test_scheduler_receipt_import_into_same_owner_session(operator, tmp_path, mo
         return json.loads(out.out)
 
     reg = ["plugins", "--db", registry, "--project", project]
-    cli(*reg, "install", "grok-review", "--ref", "mode_ref=policy://operator/consent")
-    cli(*reg, "enable", "grok-review", "--expected", 1)
-    cli(*reg, "pin", "grok-review", "--run", run_key)
+    cli(*reg, "install", "grok", "--ref", "mode_ref=policy://operator/consent")
+    cli(*reg, "enable", "grok", "--expected", 1)
+    cli(*reg, "pin", "grok", "--run", run_key)
     scope = ["--project", project, "--provider", "grok", "--account-file", account]
     task = [*scope, "--run", run_key, "--checkout", repo, "--state-dir", root, "--registry", registry,
             "--plugin-revision", 2, "--model", MODEL, "--commit", head, "--file", "subject.py",
