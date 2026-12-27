@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -51,8 +52,11 @@ def main():
                 self.send_error(400)
                 return
             used.set()
-            # Forward no CLI headers, generated tools, paths or extra instructions.
-            frame({"event": "one_response_request"})
+            # Commit to the native CLI semantics as received, not a host-built prompt.
+            native = {k: req[k] for k in ("instructions", "input", "model") if k in req}
+            encoded = json.dumps(native, sort_keys=True, separators=(",", ":")).encode()
+            frame({"event": "one_response_request", "native": native,
+                   "native_sha256": hashlib.sha256(encoded).hexdigest()})
             reply = json.loads(sys.stdin.buffer.readline(1_550_000))
             data = base64.b64decode(reply["sse"], validate=True)
             self.send_response(200)

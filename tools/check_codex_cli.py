@@ -9,8 +9,11 @@ from mandor.codex_runtime import container_review
 from mandor.codex_source import git_blob
 
 
-def fixture_response(prompt, model, deadline):
-    assert "def sample" in prompt
+def fixture_response(native, model, deadline):
+    assert "def sample" in json.dumps(native["input"])
+    assert isinstance(native["input"], list) and len(native["input"]) > 0
+    assert native.get("instructions") and native["model"] == model
+    assert native["tools"] == [] and native["store"] is False
     assert model == "gpt-5.4" and deadline > 0
     answer = "The sample returns x plus one."
     msg = {
