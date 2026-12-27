@@ -14,6 +14,12 @@ on:
       - "docs/qa/owner-uat-quickstart.md"
       - ".github/workflows/mandor-sandbox-acceptance.yml"
       - "tools/qa_sandbox_acceptance.py"
+      - "tools/check_installed_owner_journey.py"
+      - "tests/test_owner_test_journey.py"
+      - "tests/test_owner_acceptance_independent.py"
+      - "tests/test_grok_review.py"
+      - "tests/test_sandbox_draft.py"
+      - "docs/qa/owner-provider-journey.md"
   push:
     branches: [main]
     paths: *sources
@@ -76,6 +82,7 @@ jobs:
           test "${#wheel[@]}" = 1
           uv pip install --offline --no-index --no-deps --reinstall --python .venv/bin/python "${wheel[0]}"
           .venv/bin/python -I -c 'import mandor,sys; from pathlib import Path; assert Path(mandor.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())'
+          .venv/bin/python -I tools/check_installed_owner_journey.py --checkout "$GITHUB_WORKSPACE"
           .venv/bin/python -m playwright install --with-deps chromium
           .venv/bin/python tools/check_sandbox_desk.py --output "$RUNNER_TEMP/uat-browser-proof"
       - name: Assemble allowlisted runnable bundle (not receipts or screenshots)
@@ -92,6 +99,26 @@ jobs:
           cp "$assets"/assets/*.css "$assets"/assets/*.js "$bundle/desk/assets/"
           cp "$bundle/source-revision.txt" "$bundle/desk/"
           cp docs/qa/owner-uat-quickstart.md "$bundle/MULAI.md"
+          .venv/bin/python - "$bundle/UJI-PROVIDER.md" <<'PY'
+          import posixpath, re, subprocess, sys
+          from pathlib import Path
+          revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          source = Path("docs/qa/owner-provider-journey.md").read_text(encoding="utf-8")
+          def link(match):
+              label, target = match.groups()
+              if target.startswith(("https://", "#")):
+                  return match.group(0)
+              path, sep, anchor = target.partition("#")
+              resolved = posixpath.normpath(posixpath.join("docs/qa", path))
+              if not resolved.startswith("docs/") or not Path(resolved).is_file():
+                  raise ValueError("broken or unapproved guide link")
+              return f"[{label}](https://github.com/yuyun-codeup/mandor-staging/blob/{revision}/{resolved}{sep}{anchor})"
+          intro = ("Dari ZIP: ikuti MULAI.md untuk memasang wheel. Untuk perintah contoh di bawah, "
+                   "gunakan M=(\"$PWD/.venv/bin/mandor\" owner-test) di tempat definisi M dari checkout. "
+                   "CLI vendor, lisensi, akun, biaya dan persetujuan dijelaskan per fitur.\n\n")
+          guide = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, source)
+          Path(sys.argv[1]).write_text(intro + guide, encoding="utf-8")
+          PY
           cp .github/workflows/mandor-sandbox-acceptance.yml "$bundle/examples/"
           .venv/bin/mandor sandbox init --config "$bundle/examples/config.example.json"
           cd "$bundle"
