@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   checkout-and-wheel:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -98,6 +98,11 @@ jobs:
           find . -type f -print0 | sort -z | xargs -0 sha256sum > ../uat.sha256
           mv ../uat.sha256 MANIFEST.sha256
           sha256sum -c MANIFEST.sha256
+          archive="$RUNNER_TEMP/uat-check.tar"
+          tar -cf "$archive" .
+          mkdir "$RUNNER_TEMP/unpacked-uat"
+          tar -xf "$archive" -C "$RUNNER_TEMP/unpacked-uat"
+          (cd "$RUNNER_TEMP/unpacked-uat" && sha256sum --strict -c MANIFEST.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: mandor-owner-uat-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
