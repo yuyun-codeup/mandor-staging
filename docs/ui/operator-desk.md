@@ -2,6 +2,10 @@
 
 Dashboard ini membaca **satu project dari backup SQLite Mandor yang nyata, lokal dan tersegel**. Ini mode snapshot, bukan monitor database live. Launcher tidak membuat data, tidak punya fallback fixture, serta tidak mengubah skema atau menjalankan provider. Gunakan [SQLite contoh sintetis](#coba-tanpa-database-sendiri) untuk menguji launcher yang sama sebelum membuka backup sendiri.
 
+## Hasil uji sandbox tanpa database
+
+Untuk meninjau laporan GitHub Actions milik operator tanpa data contoh atau SQLite, ikuti [mode observasi dan matriks uji pemilik](../qa/sandbox-owner-acceptance.md).
+
 ## Coba tanpa database sendiri
 
 Di Linux/macOS, dari root checkout Mandor yang bersih. Siapkan uv dan Python 3.11+:
