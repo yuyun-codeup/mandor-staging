@@ -5,6 +5,18 @@ recovery. Repositori publik ini berisi implementasi, tes, dan dokumentasi Mandor
 Mulai dari [roadmap publik #2](https://github.com/yuyun-codeup/mandor-staging/issues/2)
 untuk melihat cakupan pekerjaan.
 
+## Mulai uji dengan provider sendiri
+
+Ikuti [panduan uji satu task dengan provider asli](docs/qa/owner-provider-journey.md). Dari checkout Mandor, periksa instalasi lebih dulu:
+
+```sh
+uv run --locked mandor owner-test doctor
+```
+
+Perintah ini **tidak menghubungi provider atau menimbulkan biaya**. Setelah siap, pilih satu provider: Codex CLI untuk review baca-saja, Claude Code untuk usulan unit test, atau xAI/Grok untuk review. Anda menentukan repo sandbox, issue, berkas, revisi, reviewer, izin berbagi dan batas biaya. [Matriks per fitur](docs/qa/sandbox-owner-acceptance.md) membedakan apa yang dapat dijalankan sekarang dari bukti yang baru muncul setelah Anda mengujinya sendiri.
+
+Tidak ingin build frontend? Pada run **push ke main** dengan SHA yang Anda pilih di [Sandbox owner acceptance](https://github.com/yuyun-codeup/mandor-staging/actions/workflows/sandbox-owner-qa.yml), unduh `mandor-owner-uat-…`. Isinya wheel + ReUI yang diuji bersama, manifest SHA-256, `MULAI.md` dan `UJI-PROVIDER.md`, bukan rekaman akun atau kredensial. Rilis, publish, dan deploy tetap **HOLD**.
+
 ## Dashboard operator lokal
 
 [Panduan dashboard ReUI](docs/ui/operator-desk.md) membuka project dari backup SQLite Mandor yang sudah tersegel (bukan database live): mulai dengan overview, lalu telusuri task, run, review dan audit sesuai peran. Tidak ada perubahan data atau akses provider. Belum punya database? [Buat snapshot contoh](docs/ui/operator-desk.md#coba-tanpa-database-sendiri) untuk mencoba launcher yang sama.
@@ -41,6 +53,8 @@ jalankan ulang perintah lokal; matriks tetap tersedia di repositori.
 dan wheel lokal lewat `uvx`. Smoke ini dapat dijalankan sendiri; paket 18 grup memakainya kembali bersama uji workflow Specify dari byte wheel yang sama.
 
 ## Staging, provider nyata, dan rilis: HOLD
+
+HOLD adalah status **bukti dan keputusan rilis**, bukan perintah untuk melewatkan preflight atau menunda pengujian lokal yang independen.
 
 [#27](https://github.com/yuyun-codeup/mandor-staging/issues/27) dan
 [#72](https://github.com/yuyun-codeup/mandor-staging/issues/72) selesai untuk

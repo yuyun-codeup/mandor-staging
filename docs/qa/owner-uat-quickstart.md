@@ -10,10 +10,12 @@ set -eu
 uv venv --python 3.11 .venv
 uv pip install --offline --no-index --python .venv/bin/python ./dist/mandor-*.whl
 .venv/bin/mandor --version
-.venv/bin/mandor sandbox --help
+.venv/bin/mandor owner-test doctor
 ~~~
 
-3. Untuk konfigurasi Anda, buat direktori privat baru dengan `pilot=$(mktemp -d)`, lalu `.venv/bin/mandor sandbox init --config "$pilot/config.json"`. Isi project, repo dan ID numerik, branch, SHA commit lengkap serta ID workflow sandbox yang **Anda periksa sendiri**. Jika workflow belum ada di target, jangan menebak ID: lakukan penyiapan sandbox dan pemasangan workflow yang disetujui pada langkah 4, kemudian lengkapi konfigurasi. File `examples/config.example.json` hanya template, sengaja tidak valid untuk koneksi. Jangan isi token di file, argumen CLI atau issue. Jalankan `.venv/bin/mandor sandbox doctor --config "$pilot/config.json"` untuk validasi **offline**.
+3. Untuk **satu task dari tracker sampai hasil coding**, buka `UJI-PROVIDER.md` di ZIP. Semua tautannya menunjuk dokumentasi pada commit paket ini. Gunakan `M=("$PWD/.venv/bin/mandor" owner-test)` bila mengikuti contoh Bash dari ZIP. Pilih tepat satu provider dan mode eksekusi. `doctor` tidak menguji akun/biaya. GitHub Apps untuk issue/PR/draft di alur penuh juga memerlukan izin **Issues: read** dan **Pull requests: read**, di samping izin baca untuk Metadata/Contents/Actions. Berhenti pada preflight apabila belum ada target sandbox dan izin yang sesuai.
+
+   Jika hanya ingin **membaca satu run GitHub dalam ReUI**, panduan ringkas di bawah tidak menghubungi coding provider. Untuk konfigurasi Anda, buat direktori privat baru dengan `pilot=$(mktemp -d)`, lalu `.venv/bin/mandor sandbox init --config "$pilot/config.json"`. Isi project, repo dan ID numerik, branch, SHA commit lengkap serta ID workflow sandbox yang **Anda periksa sendiri**. Jika workflow belum ada di target, jangan menebak ID: lakukan penyiapan sandbox dan pemasangan workflow yang disetujui pada langkah 4, kemudian lengkapi konfigurasi. File `examples/config.example.json` hanya template, sengaja tidak valid untuk koneksi. Jangan isi token di file, argumen CLI atau issue. Jalankan `.venv/bin/mandor sandbox doctor --config "$pilot/config.json"` untuk validasi **offline**.
 4. Sesudah staging, izin, target dan jendela uji siap, pasang workflow yang telah Anda review dari `examples/mandor-sandbox-acceptance.yml` pada repo sandbox, jalankan sendiri dari Actions, lalu gunakan run ID dan attempt tersebut. Token instalasi GitHub App sementara, khusus sandbox, dengan Metadata/Contents/Actions **read**, hanya di environment lokal `MANDOR_GITHUB_TOKEN`. Tanpa izin eksplisit, berhenti di langkah 3. Contoh perintah setelah Anda siap:
 
 ~~~sh
