@@ -69,7 +69,7 @@ def unpack(archive: Path, destination: Path) -> None:
     destination.chmod(0o555)
 
 
-def verify_stream(raw: bytes) -> str:
+def verify_stream(raw: bytes, requested_model: str) -> str:
     """Allow assistant text/reasoning only. Never relay a tool invocation to the CLI."""
     if not 0 < len(raw) <= _MAX_SSE:
         raise ReviewError("invalid_provider_response")
@@ -102,6 +102,11 @@ def verify_stream(raw: bytes) -> str:
             raise ReviewError("unexpected_provider_tool")
         if kind == "response.completed":
             response = obj["response"]
+            observed_model = response.get("model")
+            if not isinstance(observed_model, str) or not re.fullmatch(
+                re.escape(requested_model) + r"(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?", observed_model
+            ):
+                raise ReviewError("provider_model_mismatch")
             output = response["output"]
             if review is not None or response.get("status") != "completed" or not isinstance(output, list):
                 raise ReviewError("invalid_provider_completion")
@@ -175,7 +180,7 @@ def request_openai(native: dict, model: str, api_key: str, deadline: float) -> b
         while len(data) <= _MAX_SSE:
             if time.monotonic() >= deadline:
                 raise ReviewError("deadline")
-            if sock is not None:
+            if sock is not None and sock.fileno() != -1:
                 sock.settimeout(max(0.1, deadline - time.monotonic()))
             chunk = response.read1(min(65536, _MAX_SSE - len(data) + 1))
             if not chunk:
@@ -259,7 +264,7 @@ def container_review(archive: Path, prompt: str, model: str, call) -> str:
                 raise ReviewError("cli_did_not_request_review")
             native = native_request(event, prompt, model)
             raw = call(native, model, deadline)
-            expected = verify_stream(raw)
+            expected = verify_stream(raw, model)
             _frame(proc.stdin, deadline, send={"sse": base64.b64encode(raw).decode("ascii")})
             event = _frame(proc.stdout, deadline)
             if event.get("event") != "cli_complete" or event.get("review", "").strip() != expected:

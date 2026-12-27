@@ -70,7 +70,7 @@ def test_native_input_and_instructions_preserved_but_host_forbids_tools():
 def test_tool_frames_never_reach_cli(kind):
     event = {"type": kind, "item": {"type": "function_call", "name": "unexpected"}}
     with pytest.raises(ReviewError):
-        codex_runtime.verify_stream(b"data: " + json.dumps(event).encode() + b"\n\n")
+        codex_runtime.verify_stream(b"data: " + json.dumps(event).encode() + b"\n\n", "gpt-5.4")
 
 
 @pytest.fixture
@@ -140,3 +140,18 @@ def test_consent_before_state_or_key(config, flag):
     with pytest.raises(ReviewError, match="all_three_consents_required"):
         codex_cli._live(config, b"")
     assert not config.state_dir.exists()
+
+
+@pytest.mark.parametrize("observed", ["gpt-5.4", "gpt-5.4-2026-06-01", "gpt-other", None])
+def test_provider_response_model_binding(observed):
+    event = {
+        "type": "response.completed", "response": {"status": "completed", "model": observed,
+        "output": [{"type": "message", "role": "assistant",
+                    "content": [{"type": "output_text", "text": "private review"}]}]},
+    }
+    raw = b"data: " + json.dumps(event).encode() + b"\n\n"
+    if observed is not None and observed.startswith("gpt-5.4"):
+        assert codex_runtime.verify_stream(raw, "gpt-5.4") == "private review"
+    else:
+        with pytest.raises(ReviewError, match="provider_model_mismatch"):
+            codex_runtime.verify_stream(raw, "gpt-5.4")

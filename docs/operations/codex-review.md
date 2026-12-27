@@ -89,7 +89,9 @@ tanpa mengganti prompt. Selain source yang disetujui, provider melihat instruksi
 native Codex dan konteks container sementara. Host hanya mengirim satu POST
 TLS ke `https://api.openai.com/v1/responses`. Tools dinonaktifkan pada request,
 `store=false`, tidak ada redirect, retry, pemanggilan alat, atau sambungan balik.
-Respons tool-call ditolak. Jangan ubah profil jadi writable untuk mengatasi error.
+Respons tool-call ditolak. Field `model` pada receipt adalah **model yang diminta**.
+Sebelum menerima hasil, Mandor mengikat model yang dilaporkan provider pada nama
+itu atau variannya dengan suffix versi tanggal YYYY-MM-DD, bukan keluarga lain. Jangan ubah profil jadi writable untuk mengatasi error.
 
 Sebelum eksekusi, satu klaim SQLite dicatat atomik menurut project/run-key.
 Replay mengembalikan receipt lama, tidak mengulang panggilan. Kesalahan sebelum

@@ -96,7 +96,8 @@ def _receipt(project, key, row, replayed):
         raise ReviewError("invalid_stored_receipt")
     return {
         "schema": 1, "source": "owner_codex_cli", "adapter": "codex_cli", "provider": "openai",
-        "cli_version": version, "model": model, "project_id": project, "run_key": key,
+        "cli_version": version, "model": model, "model_binding": "requested_or_dated_provider_model",
+        "project_id": project, "run_key": key,
         "commit_sha": commit, "input_sha256": digest, "state": state,
         "artifact_sha256": sha, "replayed": replayed, "publish_authorized": False,
         "release_authorized": False,
@@ -227,7 +228,7 @@ def run(args) -> int:
     except ReviewError as exc:
         print(f"mandor: {exc}", file=sys.stderr)
         return 2
-    except Exception:  # Do not render raw HTTP, archive or subprocess diagnostics.
+    except Exception:  # noqa: BLE001 - never render raw HTTP, archive or subprocess diagnostics.
         print("mandor: review not confirmed; check the private receipt", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
