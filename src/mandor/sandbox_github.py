@@ -101,7 +101,7 @@ class SandboxGitHub:
         self._verified = False
         self._remaining = _MAX_READS
 
-    def _read(self, suffix: str) -> dict[str, object]:
+    def _payload(self, suffix: str) -> object:
         if self._remaining <= 0:
             raise SandboxGitHubError("request_limit")
         self._remaining -= 1
@@ -129,6 +129,10 @@ class SandboxGitHub:
             data = json.loads(payload.decode("utf-8"))
         except (UnicodeError, ValueError, RecursionError):
             raise SandboxGitHubError("invalid_response") from None
+        return data
+
+    def _read(self, suffix: str) -> dict[str, object]:
+        data = self._payload(suffix)
         if not isinstance(data, dict):
             raise SandboxGitHubError("invalid_response")
         return data
@@ -164,3 +168,24 @@ class SandboxGitHub:
         ):
             raise SandboxGitHubError("incomplete_jobs")
         return data
+
+    def get_issue(self, number: int) -> dict[str, object]:
+        """Fetch a single pinned issue; the caller must reject pull requests."""
+        if not self._verified or not _id(number):
+            raise SandboxGitHubError("unverified_issue")
+        return self._read(f"/issues/{number}")
+
+    def get_pull(self, number: int) -> dict[str, object]:
+        """Fetch one pull request, never its diff or files."""
+        if not self._verified or not _id(number):
+            raise SandboxGitHubError("unverified_pull")
+        return self._read(f"/pulls/{number}")
+
+    def get_reviews(self, number: int) -> list[object]:
+        """One non-full chronological page; never assume a truncated page is complete."""
+        if not self._verified or not _id(number):
+            raise SandboxGitHubError("unverified_pull")
+        rows = self._payload(f"/pulls/{number}/reviews?per_page=100")
+        if not isinstance(rows, list) or len(rows) >= 100:
+            raise SandboxGitHubError("incomplete_reviews")
+        return rows

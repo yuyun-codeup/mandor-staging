@@ -46,3 +46,6 @@ atau `commit_mismatch`: hentikan uji dan periksa ulang target; jangan berpindah 
 repo lain secara otomatis. `rate_limited` atau `request_limit`: hentikan pengambilan
 metadata, jangan membuat loop retry. `not_found` dapat berarti repo tidak terlihat
 oleh instalasi; jangan meningkatkan izin global hanya untuk mengatasi 404.
+
+Untuk mengimpor issue dan keputusan review PR ke store lokal privat, lihat
+[panduan review sandbox](github-sandbox-review.md).

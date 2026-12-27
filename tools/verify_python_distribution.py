@@ -83,14 +83,19 @@ def inspect_archives(directory: Path) -> dict[str, object]:
             if metadata[field] != expected:
                 raise ValueError(f"Unexpected {field} in wheel metadata")
 
-        dependencies = set()
+        # The core wheel stays dependency-free. Only explicit named extras may
+        # require a dependency, and each extra must exactly match pyproject.
+        extras = {name: set() for name in ("dev", "s3")}
         for entry in metadata.get_all("Requires-Dist", []):
             requirement, _, marker = entry.partition(";")
-            if marker.strip() not in {'extra == "dev"', "extra == 'dev'"}:
-                raise ValueError("Wheel declares a non-development dependency")
-            dependencies.add(requirement.strip())
-        if dependencies != set(project["optional-dependencies"]["dev"]):
-            raise ValueError("Wheel development extra differs from project metadata")
+            group = next((name for name in extras if marker.strip().replace("'", '"')
+                          == f'extra == "{name}"'), None)
+            if group is None:
+                raise ValueError("Wheel declares an unexpected or unconditional dependency")
+            extras[group].add(requirement.strip())
+        for name, declared in extras.items():
+            if declared != set(project["optional-dependencies"][name]):
+                raise ValueError("Wheel extra differs from project metadata")
         scripts = ConfigParser(interpolation=None)
         scripts.read_string(archive.read(info + "entry_points.txt").decode("utf-8"))
         if dict(scripts["console_scripts"]) != {"mandor": "mandor.cli:main"}:
