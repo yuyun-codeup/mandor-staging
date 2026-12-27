@@ -160,14 +160,18 @@ def test_scheduler_receipt_import_into_same_owner_session(operator, tmp_path, mo
     cli(*reg, "enable", "grok", "--expected", 1)
     cli(*reg, "pin", "grok", "--run", run_key)
     scope = ["--project", project, "--provider", "grok", "--account-file", account]
-    task = [*scope, "--run", run_key, "--checkout", repo, "--state-dir", root, "--registry", registry,
-            "--plugin-revision", 2, "--model", MODEL, "--commit", head, "--file", "subject.py",
-            "--sha256", hashlib.sha256(SOURCE).hexdigest()]
     with peer(monkeypatch) as calls:
         cli("owner-task", "bind-credential", *scope)
-        cli("owner-task", "enqueue", *task)
-        assert not calls
-        cli("owner-task", "execute", *task, "--allow-provider", "--share-file", "--accept-cost")
+        rc, _ = run("canonical-enqueue", "--state-dir", root, "--registry", registry,
+                    "--account-file", account, "--plugin-revision", 2)
+        assert rc == 0 and not calls
+        execute = ["--allow-github-read", "--confirm-sha256", hashlib.sha256(SOURCE).hexdigest(),
+                   "--allow-provider", "--share-file", "--accept-cost"]
+        rc, completed = run("canonical-execute", *execute)
+        assert rc == 0 and completed["attempt_state"] == "succeeded"
+        rc, registry_proof = run("registry", "--registry", registry)
+        assert rc == 0 and registry_proof["state"] == "registry_admission_bound_to_native_receipt"
+        assert run("canonical-execute", *execute)[0] == 0 and len(calls) == 1
         state = cli("owner-task", "status", "--state-dir", root, "--project", project, "--run", run_key)
         assert state["attempt_state"] == "succeeded" and state["task_state"] == "review"
         assert state["gate_state"] == "waiting" and len(calls) == 1
