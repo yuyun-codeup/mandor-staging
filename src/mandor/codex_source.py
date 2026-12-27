@@ -67,7 +67,7 @@ def git_blob(repo: Path, revision: str, name: str, expected: str) -> bytes:
     if re.search(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-|gh[pousr]_|github_pat_)[\w-]{8,}"
         r"|(?:password|api[_-]?key|access[_-]?token|secret)\s*[:=]\s*[\"'][^\"'\s]{6,}",
-        content, re.I,
+        content, re.IGNORECASE,
     ):
         raise ReviewError("possible_secret")
     return data

@@ -84,10 +84,21 @@ def verify_stream(raw: bytes) -> str:
         kind = obj.get("type", "")
         if not isinstance(kind, str) or not kind.startswith("response."):
             raise ReviewError("invalid_provider_event")
-        if any(s in kind for s in ("tool", "call", "search", "computer", "compaction")):
+        permitted = {
+            "response.created", "response.in_progress", "response.output_item.added",
+            "response.output_item.done", "response.content_part.added", "response.content_part.done",
+            "response.output_text.delta", "response.output_text.done", "response.completed",
+            "response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
+            "response.reasoning_summary_text.delta", "response.reasoning_summary_text.done",
+            "response.reasoning_text.delta", "response.reasoning_text.done",
+        }
+        if kind not in permitted:
             raise ReviewError("unexpected_provider_tool")
         item = obj.get("item")
         if item is not None and item.get("type") not in ("message", "reasoning"):
+            raise ReviewError("unexpected_provider_tool")
+        if any(x.get("type") not in ("message", "reasoning")
+               for x in obj.get("response", {}).get("output", [])):
             raise ReviewError("unexpected_provider_tool")
         if kind == "response.completed":
             response = obj["response"]
@@ -154,6 +165,7 @@ def request_openai(native: dict, model: str, api_key: str, deadline: float) -> b
             "Authorization": "Bearer " + api_key, "Content-Type": "application/json",
             "Accept": "text/event-stream",
         })
+        sock = conn.sock
         response = conn.getresponse()
         if response.status != 200:
             raise ReviewError("provider_request_not_accepted")
@@ -163,6 +175,8 @@ def request_openai(native: dict, model: str, api_key: str, deadline: float) -> b
         while len(data) <= _MAX_SSE:
             if time.monotonic() >= deadline:
                 raise ReviewError("deadline")
+            if sock is not None:
+                sock.settimeout(max(0.1, deadline - time.monotonic()))
             chunk = response.read1(min(65536, _MAX_SSE - len(data) + 1))
             if not chunk:
                 return bytes(data)
