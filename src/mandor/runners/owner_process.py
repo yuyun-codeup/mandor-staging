@@ -118,6 +118,32 @@ def _child(source, digest: str) -> tuple[str, str, int | None, int | None]:
     return state, reason, proc.pid, code
 
 
+def _validate_row(row, phases: list[str]) -> None:
+    digest, state, reason, pid, code = row
+    private_pid = type(pid) is int and 0 < pid <= 2**31 - 1
+    exit_code = type(code) is int and -255 <= code <= 255
+    valid = False
+    if state == "unknown":
+        valid = reason == "claim_committed" and pid is None and code is None
+    elif state == "succeeded":
+        valid = reason == "digest_matched" and private_pid and exit_code and code == 0
+    elif state == "failed" and reason == "spawn_failed":
+        valid = pid is None and code is None
+    elif state == "failed":
+        valid = private_pid and exit_code and (
+            (reason == "digest_mismatch" and code == 2)
+            or (reason == "child_failed" and code not in (0, 2))
+        )
+    elif state == "timed_out":
+        valid = reason == "deadline_exceeded" and private_pid and exit_code
+    expected = ["claimed"] if state == "unknown" else ["claimed", "finished"]
+    if (
+        not valid or not isinstance(digest, str)
+        or not re.fullmatch("[0-9a-f]{64}", digest) or phases != expected
+    ):
+        raise ProcessError("invalid_stored_receipt")
+
+
 def _report(row, replayed: bool) -> dict:
     digest, state, reason, pid, code = row
     return {
@@ -147,6 +173,11 @@ def run_check(
             (project, key),
         ).fetchone()
         if row:
+            phases = [p[0] for p in conn.execute(
+                "SELECT phase FROM events WHERE project=? AND key=? ORDER BY phase LIMIT 3",
+                (project, key),
+            )]
+            _validate_row(row, phases)
             if row[0] != sha256:
                 raise ProcessError("idempotency_conflict")
             return _report(row, True)

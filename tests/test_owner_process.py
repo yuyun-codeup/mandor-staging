@@ -152,3 +152,19 @@ def test_module_from_real_entrypoint(args):
     assert result["state"] == "succeeded" and result["child_pid"] > 0
     replay = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=True)
     assert json.loads(replay.stdout) == {**result, "replayed": True}
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE receipts SET pid=NULL",
+    "UPDATE receipts SET reason='untrusted provider text'",
+    "UPDATE receipts SET state='unknown'",
+    "UPDATE receipts SET exit_code=2",
+    "UPDATE receipts SET digest='invalid'",
+    "DELETE FROM events WHERE phase='finished'",
+])
+def test_malformed_historical_receipt_is_not_reported(args, sql):
+    assert runner.run_check(**args)["state"] == "succeeded"
+    with closing(sqlite3.connect(args["state_dir"] / "managed.sqlite")) as con, con:
+        con.execute(sql)
+    with pytest.raises(runner.ProcessError, match="^invalid_stored_receipt$"):
+        runner.run_check(**args)
