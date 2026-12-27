@@ -208,3 +208,32 @@ def test_credential_echo_is_not_persisted(sandbox,monkeypatch,capsys,marker):
     assert not (stored/"proposal.txt").exists()
     assert marker not in (stored/"receipt.json").read_text()
     assert cli.main(["claude","status",*pins])==3
+
+
+def test_pinned_claude_plugin_creates_one_proposal_and_reopens(sandbox, capsys):
+    exe, state, pins, common, flags = sandbox
+    fields = dict(zip(common[::2], common[1::2], strict=True))
+    prefix = ["plugins", "--db", str(state / "plugins.db"), "--project", fields["--project"]]
+
+    def invoke(args, code=0):
+        assert cli.main([*prefix, *args]) == code
+        captured = capsys.readouterr()
+        return json.loads(captured.out) if captured.out else captured.err
+
+    invoke(["install", "claude-code", "--ref", "mode_ref=policy://operator/consent"])
+    invoke(["enable", "claude-code", "--expected", "1"])
+    invoke(["pin", "claude-code", "--run", fields["--run-key"]])
+    params = ["invoke", "claude-code", "--run", fields["--run-key"], "--revision", "2",
+              "--binary", str(exe), "--state-dir", str(state), "--repo", fields["--repo"],
+              "--head", fields["--head"], "--file", fields["--file"],
+              "--source-sha256", fields["--source-sha256"]]
+    assert "source_provider_cost_consents_required" in invoke(params, 1)
+    result = invoke([*params, *flags])
+    assert result["admission"]["capability"] == "propose_test"
+    assert result["receipt"]["state"] == "succeeded" and result["receipt"]["review_pending"] is True
+    assert invoke([*params, *flags])["admission"]["reused"]
+    directories = list(state.glob("claude-*/proposal.txt"))
+    assert len(directories) == 1
+    assert hashlib.sha256(directories[0].read_bytes()).hexdigest() == result["receipt"]["artifact_sha256"]
+    invoke(["disable", "claude-code", "--expected", "2"])
+    assert "not_enabled" in invoke([*params, *flags], 1)

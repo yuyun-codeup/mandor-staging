@@ -256,3 +256,61 @@ def test_strict_deadline_or_secret_rejected_before_artifact(scope, monkeypatch, 
             )
         assert main(["grok-review", "run", *args, *live]) == 2
         assert len(calls) == 1 and TOKEN not in raw
+
+
+def test_pinned_registry_grok_and_explicit_native_recovery(scope, monkeypatch, capsys):
+    import argparse
+
+    common, flags, root = scope
+    prefix = ["plugins", "--db", str(root / "registry.db"), "--project", "p1"]
+
+    def invoke(args, code=0):
+        assert main(prefix + args) == code
+        captured = capsys.readouterr()
+        return json.loads(captured.out) if captured.out else captured.err
+
+    invoke(["install", "grok", "--ref", "mode_ref=policy://operator/consent"])
+    invoke(["enable", "grok", "--expected", "1"])
+    invoke(["pin", "grok", "--run", "r1"])
+    args = dict(zip(common[::2], common[1::2], strict=True))
+    cli = ["invoke", "grok", "--run", "r1", "--revision", "2", "--repo", args["--repo"],
+           "--commit", args["--revision"], "--source", args["--source"], "--sha256", args["--sha256"],
+           "--model", args["--model"], *flags]
+    with peer(monkeypatch) as calls:
+        no_consent = [x for x in cli if x != "--allow-paid-source-upload"]
+        assert "explicit_paid_source_digest_required" in invoke(no_consent, 1) and not calls
+        first = invoke(cli)
+        assert first["receipt"]["state"] == "review_pending" and first["admission"]["revision"] == 2
+        assert invoke(cli)["admission"]["reused"] and len(calls) == 1
+        invoke(["disable", "grok", "--expected", "2"])
+        assert "not_enabled" in invoke(cli, 1) and len(calls) == 1
+
+    ns = argparse.Namespace(project="p1", run_key="r1", attempt=1, revision=args["--revision"],
+                            sha256=args["--sha256"], model=args["--model"], state_dir=root)
+    report, rc = grok_review.inspect_saved(ns)
+    assert rc == 0 and report == first["receipt"]
+    directory = root / report["private_run_directory"]
+    ns.attempt = 2
+    with pytest.raises(grok_review.GrokFailure, match="reservation_mismatch"):
+        grok_review.inspect_saved(ns)
+    ns.attempt = 1
+    (directory / "review.txt").write_bytes(b"replacement")
+    with pytest.raises(grok_review.GrokFailure, match="artifact_drift"):
+        grok_review.inspect_saved(ns)
+
+
+def test_missing_grok_receipt_never_reopens_new_request(scope, monkeypatch, capsys):
+    from argparse import Namespace
+
+    common, flags, root = scope
+    with peer(monkeypatch) as calls:
+        assert main(["grok-review", "run", *common, *flags]) == 0
+        initial = json.loads(capsys.readouterr().out)
+        path = root / initial["private_run_directory"] / "receipt.json"
+        path.unlink()
+        params = dict(zip(common[::2], common[1::2], strict=True))
+        args = Namespace(revision=params["--revision"], sha256=params["--sha256"], project="p1",
+                         model=params["--model"], run_key="r1", attempt=1, state_dir=root)
+        result, rc = grok_review.inspect_saved(args)
+        assert rc == 2 and result["state"] == "unknown" and result["artifact_sha256"] is None
+        assert len(calls) == 1 and not path.exists()

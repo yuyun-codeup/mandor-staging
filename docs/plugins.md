@@ -84,7 +84,7 @@ Perintah itu menginstal **Mandor** dari wheel lokal; tidak menginstal paket plug
 
 ## Plugin provider dari wheel, tanpa menulis kode
 
-Dua plugin operasional memakai adaptor asli yang sama dengan CLI langsung: `github-actions` membaca satu run yang telah operator jalankan, dan `codex-cli` membagikan satu file terpilih untuk review berbayar. Katalog ini **tertutup**: nama executable, perintah shell, endpoint, modul Python atau token tidak boleh disisipkan melalui manifest. `fake-tracker` tetap fixture. Orca dan Specify juga punya CLI terpisah; jangan tafsirkan keberadaan manifest sebagai dukungan invoke live untuk keduanya.
+Empat plugin operasional memakai adaptor asli yang sama dengan CLI langsung: `github-actions` mengamati run yang sudah dilakukan operator; `codex-cli` dan `grok` menghasilkan review satu file terpilih; `claude-code` mengusulkan unit test untuk satu file Python. Tiga operasi coding dapat dikenai biaya. Pilih satu, jangan mengirim file ke tiga provider kecuali memang ingin melakukannya. Katalog ini **tertutup**: nama executable, perintah shell, endpoint, modul Python atau token tidak boleh disisipkan melalui manifest. `fake-tracker` tetap fixture. Orca dan Specify juga punya CLI terpisah; jangan tafsirkan keberadaan manifest sebagai dukungan invoke live untuk keduanya.
 
 Dari direktori tepercaya dan wheel lokal yang dihasilkan oleh `uv build --wheel` pada revisi yang sudah dipilih:
 
@@ -104,7 +104,7 @@ p enable codex-cli --expected 1
 p pin codex-cli --run pilot-review
 ```
 
-Tidak satu pun perintah di atas memulai proses provider, membaca kunci, mengirim file atau memicu tagihan. `--revision` di bawah harus persis revisi aktif yang dipin untuk project + run. Registry SQLite v1 dapat dibaca tanpa migrasi; pembukaan tulis pertama memigrasi atomik ke v2, menjaga revisi, pin dan audit lama. Simpan backup lokal jika masih perlu memakai Mandor versi lama.
+Tidak satu pun perintah di atas memulai proses provider, membaca kunci, mengirim file atau memicu tagihan. `--revision` di bawah harus persis revisi aktif yang dipin untuk project + run. Registry SQLite v1/v2 dapat dibaca tanpa migrasi; pembukaan tulis pertama memigrasi atomik ke v3, menjaga revisi, pin dan audit lama. Simpan backup lokal jika masih perlu memakai Mandor versi lama.
 
 **GitHub.** Ikuti [konfigurasi dan izin GitHub](../README.md#pengamatan-sandbox-github-milik-operator). Isikan project `pilot` pada config, repo/workflow ID numerik, SHA dan branch yang Anda periksa. Jalankan sendiri workflow di sandbox; pastikan token instalasi baca-saja di sesi lokal hanya berlaku untuk target tersebut. Baca run (bukan dispatch):
 
@@ -141,3 +141,44 @@ p admission github-actions --run pilot-actions  # admission historis, bukan bukt
 ```
 
 Rollback mengembalikan konfigurasi, bukan revisi lama. Pin lama tetap usang: pilih run baru dan pin revisi terbaru untuk operasi baru. Disable/revoke yang sudah dikomit sebelum admission menolak operasi; disable setelah admission tidak dapat membatalkan permintaan yang sudah diterima atau biaya provider. Mode offline menolak invokasi, bukan mengganti hasil dengan fixture. Tidak ada plugin yang memberi otorisasi publish atau rilis.
+
+
+### Pilih Claude Code atau Grok dengan registry yang sama
+
+Gunakan fungsi `m` / `p` dari contoh wheel di atas dan project `pilot`. Siapkan hanya kunci untuk provider yang Anda pilih di pengelola secret lokal. Jangan menempatkan kunci di argumen, file config, repo atau chat. Perintah berikut **mengirim satu file ke vendor dan dapat dikenai biaya**; periksa rencana lokal dan batas biaya akun sebelum menjalankan.
+
+**Claude Code** ([penyiapan native](integrations/claude-code.md)): profil `propose_test` menghasilkan teks unit test Python dari satu blob Git; tidak menjalankan tes usulannya. Binary resmi, versi, hash dan flag tetap diperiksa oleh implementasi native. Buat direktori state baru, privat dan di luar checkout.
+
+```sh
+mkdir -m 700 "$PRIVATE/claude"
+m claude prepare --state-dir "$PRIVATE/claude" --project pilot --run-key claude-test \
+  --repo "$CHECKOUT" --head "$COMMIT" --file "$FILE" --source-sha256 "$FILE_SHA256" --binary "$CLAUDE_BINARY"
+p install claude-code --ref mode_ref=policy://operator/consent
+p enable claude-code --expected 1
+p pin claude-code --run claude-test
+p invoke claude-code --run claude-test --revision 2 --state-dir "$PRIVATE/claude" \
+  --repo "$CHECKOUT" --head "$COMMIT" --file "$FILE" --source-sha256 "$FILE_SHA256" \
+  --binary "$CLAUDE_BINARY" --allow-provider --share-file --accept-estimated-cost
+m claude status --state-dir "$PRIVATE/claude" --project pilot --run-key claude-test \
+  --head "$COMMIT" --file "$FILE" --source-sha256 "$FILE_SHA256"
+```
+
+**Grok** ([penyiapan xAI](integrations/grok-owner-review.md)): memakai API xAI Responses, bukan CLI bernama Grok. Gunakan ID model teks persis yang tersedia pada akun Anda. Hanya file yang sudah ditinjau berikut yang dibagikan:
+
+```sh
+mkdir -m 700 "$PRIVATE/grok"
+m grok-review plan --repo "$CHECKOUT" --revision "$COMMIT" --source "$FILE" \
+  --sha256 "$FILE_SHA256" --model "$GROK_MODEL" --project pilot --run-key grok-review
+p install grok --ref mode_ref=policy://operator/consent
+p enable grok --expected 1
+p pin grok --run grok-review
+p invoke grok --run grok-review --revision 2 --repo "$CHECKOUT" --commit "$COMMIT" \
+  --source "$FILE" --sha256 "$FILE_SHA256" --model "$GROK_MODEL" --attempt 1 \
+  --state-dir "$PRIVATE/grok" --allow-paid-source-upload --confirm-sha256 "$FILE_SHA256"
+```
+
+Dalam `plugins invoke grok`, `--revision` adalah revisi **plugin**, `--commit` adalah revisi **Git**. Keduanya wajib cocok. Perintah ulang dengan pin dan state yang sama membaca receipt yang tersimpan dan memeriksa digest artefak, tidak mengirim ulang ke vendor. Untuk melihat admission yang sudah terjadi, gunakan `p admission grok --run grok-review`; admission bukan keberhasilan vendor. Status `unknown` dan proposal yang perlu review manusia tidak memberi izin rilis. Orca adalah observer terpisah, bukan coding provider.
+
+Registry mengatur jalur invocation yang memilih registry ini; bukan firewall atas CLI native, credential operator, atau percakapan yang sudah berjalan. Untuk mencabut akses vendor, gunakan kontrol akun vendor; Mandor tidak merotasi kunci atau membatalkan tagihan.
+
+Untuk menyambungkan receipt dengan admission, periksa project/run/plugin/revisi lalu cocokkan `admission.receipt_scope_sha256` dengan `mandor.plugins.provenance.receipt_scope_sha256(plugin_id, native_receipt)`. Hash itu mengikat commit, digest input dan identitas provider/model (untuk GitHub: repo, workflow, run/attempt, dan head). Verifikasi **terpisah** status native dan digest byte artefak; admission saja tidak membuktikan eksekusi. Admission lama sebelum v3 tidak memiliki witness (`null`), tidak diberi bukti baru secara retrospektif dan tidak otomatis mengirim ulang.
