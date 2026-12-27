@@ -41,6 +41,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         allow_abbrev=False,
     )
     from mandor import provider_pilot, sandbox_cli
+    from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
     from mandor.runners import owner_process
@@ -51,6 +52,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     orca.add_parser(commands)
     provider_pilot.add_parser(commands)
     plugins.add_parser(commands)
+    sandbox_s3.add_parser(commands)
     specify.add_parser(commands)
     args = parser.parse_args(argv)
 
@@ -68,6 +70,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return owner_process.run(args)
     if args.command == "sandbox":
         return sandbox_cli.run(args)
+    if args.command == "storage-sandbox":
+        return sandbox_s3.run(args)
     if args.command == "smoke":
         return _run_smoke()
     if args.command == "orca":
