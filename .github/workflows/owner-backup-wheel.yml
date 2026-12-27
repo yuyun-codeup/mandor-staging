@@ -1,0 +1,53 @@
+name: Owner backup rehearsal (controlled operator task)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/owner-backup-wheel.yml"
+      - "src/mandor/owner_backup*.py"
+      - "src/mandor/owner_task*.py"
+      - "src/mandor/storage/backup.py"
+      - "tests/test_owner_backup.py"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/owner-backup-wheel.yml"
+      - "src/mandor/owner_backup*.py"
+      - "src/mandor/owner_task*.py"
+      - "src/mandor/storage/backup.py"
+      - "tests/test_owner_backup.py"
+
+permissions:
+  contents: read
+jobs:
+  cold-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Install exact wheel and test canonical operator/backup entry points outside checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/owner-backup-venv"
+          uv sync --locked --no-install-project
+          uv build --wheel --out-dir "$RUNNER_TEMP/owner-backup-wheel"
+          py="$UV_PROJECT_ENVIRONMENT/bin/python"
+          uv pip install --python "$py" --no-deps --no-index --reinstall "$RUNNER_TEMP"/owner-backup-wheel/*.whl
+          tee_dir="$(mktemp -d)"
+          cp tests/test_owner_backup.py tests/test_owner_task_cli.py "$tee_dir/"
+          cd "$tee_dir"
+          unset PYTHONPATH
+          "$py" -I -c 'import mandor.owner_backup,sys; from pathlib import Path; assert Path(mandor.owner_backup.__file__).resolve().is_relative_to(Path(sys.prefix))'
+          "$UV_PROJECT_ENVIRONMENT/bin/mandor" owner-backup --help
+          "$py" -I -m pytest -q test_owner_backup.py

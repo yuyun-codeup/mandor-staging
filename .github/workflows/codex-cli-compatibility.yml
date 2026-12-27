@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "src/mandor/codex*"
+      - "src/mandor/plugins/**"
       - "tools/check_codex_cli.py"
       - "examples/codex/sample.py"
       - ".github/workflows/codex-cli-compatibility.yml"
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "src/mandor/codex*"
+      - "src/mandor/plugins/**"
       - "tools/check_codex_cli.py"
       - "examples/codex/sample.py"
       - ".github/workflows/codex-cli-compatibility.yml"

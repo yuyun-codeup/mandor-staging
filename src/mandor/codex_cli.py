@@ -15,6 +15,8 @@ from pathlib import Path
 
 from mandor.codex_runtime import VERSION, container_review, native_asset, request_openai
 from mandor.codex_source import ReviewError, git_blob
+from mandor.provider_effect import check_owner_fence
+from mandor.provider_redaction import check_private_text
 
 _SCOPE = re.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _MODEL = re.compile("(?:gpt-|o[1-9](?:-|$))[A-Za-z0-9.-]{0,60}")
@@ -94,6 +96,8 @@ def _receipt(project, key, row, replayed):
         )
     ):
         raise ReviewError("invalid_stored_receipt")
+    if state == "review_pending":
+        check_private_text(blob.decode("utf-8"))
     return {
         "schema": 1, "source": "owner_codex_cli", "adapter": "codex_cli", "provider": "openai",
         "cli_version": version, "model": model, "model_binding": "requested_or_dated_provider_model",
@@ -146,6 +150,7 @@ def _live(args, content, *, execute=container_review, request=request_openai):
             nonlocal sent
             if sent:
                 raise ReviewError("second_request_denied")
+            check_owner_fence(args)
             sent = True
             return request(native, model, token, deadline)
 
@@ -155,6 +160,7 @@ def _live(args, content, *, execute=container_review, request=request_openai):
                 raise ReviewError("unverified_review")
             if any(not c.isprintable() and c not in "\t\n\r" for c in answer):
                 raise ReviewError("unsafe_review_text")
+            check_private_text(answer, token)
             data = answer.encode("utf-8")
             if len(data) > 16384:
                 raise ReviewError("unbounded_review")
@@ -194,6 +200,20 @@ def _emit_receipt(args):
     return receipt
 
 
+def prepare_review(args):
+    """Read and validate a pinned source once; planning never loads a provider credential."""
+    return _plan(args)
+
+
+def execute_review(args, approved_source):
+    """Native execution boundary for both CLI and trusted local registry composition."""
+    return _live(args, approved_source)
+
+
+def load_receipt(args):
+    return _emit_receipt(args)
+
+
 def add_parser(commands):
     cmd = commands.add_parser("codex", help="review one pinned Git blob with an isolated Codex CLI")
     choices = cmd.add_subparsers(dest="codex_action", required=True)
@@ -220,11 +240,11 @@ def add_parser(commands):
 def run(args) -> int:
     try:
         if args.codex_action == "receipt":
-            result = _emit_receipt(args)
+            result = load_receipt(args)
         else:
-            blob, result = _plan(args)
+            blob, result = prepare_review(args)
             if args.codex_action == "run":
-                result = _live(args, blob)
+                result = execute_review(args, blob)
     except ReviewError as exc:
         print(f"mandor: {exc}", file=sys.stderr)
         return 2
