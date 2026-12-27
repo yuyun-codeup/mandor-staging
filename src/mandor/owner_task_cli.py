@@ -98,11 +98,19 @@ def _selection(args, *, verify_key):
     return selection
 
 
-def _validate_pin(reg, who, s):
+def _validate_pin(reg, who, s, *, history_only=False):
     plugin = tasks._PROFILES[s.provider]
     manifest = catalog_manifest(plugin)
-    active = reg.require(who, s.project, plugin, manifest.capabilities[0])
     pinned = reg.snapshot(who, s.project, s.run, plugin)
+    if (
+        pinned.manifest != manifest
+        or pinned.revision != s.plugin_revision
+        or pinned.state != "enabled"
+    ):
+        raise tasks.OwnerError("wrong_historical_pin")
+    if history_only:
+        return
+    active = reg.require(who, s.project, plugin, manifest.capabilities[0])
     if pinned != active or active.revision != s.plugin_revision:
         raise tasks.OwnerError("plugin_pin_not_current")
 
@@ -152,6 +160,7 @@ def _native_args(args, state):
     return argparse.Namespace(
         **shared,
         repo=args.checkout,
+        commit=args.commit,
         revision=args.commit,
         source=args.file,
         sha256=args.sha256,
@@ -165,12 +174,12 @@ def _native_args(args, state):
 def _native_artifact(root, s):
     state = _native_dir(root, s.provider)
     if s.provider == "codex":
-        from mandor.codex_cli import _emit_receipt
+        from mandor.codex_cli import load_receipt
 
         owned_path(state / "codex.sqlite", directory=False, private=True)
         with tempfile.TemporaryDirectory(dir=root, prefix="receipt-export-") as name:
             output = Path(name) / "review.txt"
-            receipt = _emit_receipt(
+            receipt = load_receipt(
                 argparse.Namespace(state_dir=state, project=s.project, run_key=s.run, output=output)
             )
             content = read_file(output, limit=16384, private=True)
@@ -199,7 +208,7 @@ def _dispatch(args):
     s = _selection(args, verify_key=execute)
     access, who = local_principal(s.project)
     with PluginRegistry(args.registry, access=access, create=False, read_only=not execute) as reg:
-        _validate_pin(reg, who, s)
+        _validate_pin(reg, who, s, history_only=args.action == "reconcile")
         if args.action == "enqueue":
             return tasks.enqueue(args.state_dir, s)
         if args.action == "reconcile":
@@ -208,7 +217,7 @@ def _dispatch(args):
         # Explicitly resolve bundled entry point before reserving. Never fallback to a fake runner.
         from mandor.plugins.live import invoke_pinned
 
-        old = tasks.read_status(args.state_dir, s.project, s.run)
+        old = tasks.bound_status(args.state_dir, s)
         if old["attempt_state"] != "pending":
             return old
         native_dir = _native_dir(args.state_dir, s.provider, create=True)

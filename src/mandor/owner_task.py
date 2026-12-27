@@ -612,3 +612,10 @@ def reconcile(root: Path, s: Selection, native, data):
             )
         complete(store, root, s, fence, native, data, observe_only=True)
     return read_status(root, s.project, s.run)
+
+
+def bound_status(root: Path, selection: Selection) -> dict:
+    """Idempotent execute must never present an old result for different approved pins."""
+    with _store(root) as store, store.transaction() as c:
+        _bound(c, selection)
+        return _snapshot(c, root, selection.project, selection.run)[0]
