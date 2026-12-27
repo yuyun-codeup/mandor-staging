@@ -119,6 +119,20 @@ def check_cli(prefix: list[str], cwd: Path, env: dict[str, str], version: str) -
         "installed Orca observer did not project its scoped synthetic fixture",
     )
     smoke = check_smoke(execute("sqlite_rollback_smoke", "smoke").stdout)
+    with tempfile.TemporaryDirectory(dir=env["TMPDIR"], prefix="managed-") as folder:
+        source = Path(folder) / "reviewed.txt"
+        source.write_bytes(b"public reviewed package witness")
+        managed_args = [
+            "managed-process", "--state-dir", str(Path(folder) / "state"),
+            "--key", "acceptance", "--project", "local", "--input", str(source),
+            "--sha256", hashlib.sha256(source.read_bytes()).hexdigest(),
+        ]
+        receipt = json.loads(execute("managed_process", *managed_args).stdout)
+        require(receipt["state"] == "succeeded" and receipt["child_pid"] > 0
+                and receipt["exit_code"] == 0 and receipt["provider_live"] is False
+                and receipt["publish_authorized"] is False, "invalid local child receipt")
+        replay = json.loads(execute("managed_process_replay", *managed_args).stdout)
+        require(replay == {**receipt, "replayed": True}, "local child receipt was not reused")
     # Exercise the installed plugin facade using its own disposable operator store.
     with tempfile.TemporaryDirectory(dir=env["TMPDIR"], prefix="plugins-") as folder:
         args = ["plugins", "--db", str(Path(folder) / "plugins.db"), "--project", "fixture"]
