@@ -53,7 +53,7 @@ def open_store(directory: Path) -> Iterator[SQLiteStore]:
                 raise ValueError("foreign store")
             header = src.read(100)
         if not (
-            len(header) == 100 and header[:16] == b"SQLite format 3\\x00"
+            len(header) == 100 and header[:16] == b"SQLite format 3" + bytes(1)
             and int.from_bytes(header[68:72], "big") == _APP_ID
         ):
             raise ValueError("foreign store")
