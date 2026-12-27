@@ -40,7 +40,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import provider_pilot, sandbox_cli
+    from mandor import codex_cli, provider_pilot, sandbox_cli
     from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
@@ -54,6 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     plugins.add_parser(commands)
     sandbox_s3.add_parser(commands)
     specify.add_parser(commands)
+    codex_cli.add_parser(commands)
     args = parser.parse_args(argv)
 
     if args.version:
@@ -72,6 +73,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return sandbox_cli.run(args)
     if args.command == "storage-sandbox":
         return sandbox_s3.run(args)
+    if args.command == "codex":
+        return codex_cli.run(args)
     if args.command == "smoke":
         return _run_smoke()
     if args.command == "orca":

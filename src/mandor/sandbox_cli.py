@@ -24,6 +24,12 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("sandbox", help="inspect one operator-run GitHub sandbox workflow",
                                  allow_abbrev=False)
     choices = parser.add_subparsers(dest="sandbox_action", required=True)
+    from mandor import sandbox_webhook_cli
+
+    sandbox_webhook_cli.add_parser(choices)
+    from mandor import sandbox_maildir_cli
+
+    sandbox_maildir_cli.add_parser(choices)
     from mandor import sandbox_review_cli
 
     sandbox_review_cli.add_parser(choices)
@@ -91,6 +97,14 @@ def _observe(config: dict[str, Any], run_id: int, attempt: int) -> dict[str, Any
 
 def run(args: argparse.Namespace) -> int:
     try:
+        if args.sandbox_action in {"webhook-capture", "webhook-listen", "webhook-reconcile"}:
+            from mandor import sandbox_webhook_cli
+
+            return sandbox_webhook_cli.run(args)
+        if args.sandbox_action in {"notify-init", "notify"}:
+            from mandor import sandbox_maildir_cli
+
+            return sandbox_maildir_cli.run(args)
         if args.sandbox_action == "review":
             from mandor import sandbox_review_cli
 
