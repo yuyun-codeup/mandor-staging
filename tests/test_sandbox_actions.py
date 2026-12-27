@@ -7,7 +7,10 @@ import pytest
 from mandor.sandbox_actions import JOB_NAME, STEP_NAME, WORKFLOW_PATH, ObservationError, observe_run
 
 SHA = "abc12345" * 5
-TARGET = dict(repository_id=8, workflow_id=9, run_id=27, attempt=2, head_sha=SHA, branch="pilot")
+TARGET = {
+    "repository_id": 8, "workflow_id": 9, "run_id": 27, "attempt": 2, "head_sha": SHA,
+    "branch": "pilot",
+}
 
 
 class Client:

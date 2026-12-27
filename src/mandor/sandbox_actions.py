@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-
 WORKFLOW_PATH = ".github/workflows/mandor-sandbox-acceptance.yml"
 JOB_NAME = "Mandor sandbox acceptance"
 STEP_NAME = "Check runner arithmetic"
