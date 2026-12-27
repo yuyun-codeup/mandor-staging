@@ -1,0 +1,136 @@
+"""Independent acceptance: a real scoped task must precede any billable owner action."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+
+import pytest
+
+from mandor.cli import main
+from mandor.sandbox_config import CONFIG, WORKFLOW
+
+REPO = "/repos/qa-fixture/sandbox"
+RUN = 9
+ISSUE = 3
+MODEL = "grok-4.7"
+SOURCE = b"def increment(value):\n    return value + 1\n"
+
+
+@pytest.fixture
+def operator(tmp_path, monkeypatch, capsys):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir(mode=0o700)
+    git = ["git", "-C", str(checkout)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (checkout / "subject.py").write_bytes(SOURCE)
+    subprocess.run([*git, "add", "subject.py"], check=True)
+    subprocess.run([*git, "-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c",
+                    "commit.gpgsign=false", "commit", "-qm", "pin controlled fixture"], check=True)
+    revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    checksum = hashlib.sha256(SOURCE).hexdigest()
+    cfg = {"schema": CONFIG, "project_id": "qa-test", "owner": "qa-fixture", "repo": "sandbox",
+           "repository_id": 34, "head_sha": revision, "branch": "source", "workflow_id": 201}
+    config = tmp_path / "target.json"
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    config.chmod(0o600)
+    repo = {"id": 34, "full_name": "qa-fixture/sandbox"}
+    run_path = f"{REPO}/actions/runs/{RUN}"
+    issue_path = f"{REPO}/issues/{ISSUE}"
+    responses = {
+        REPO: (200, repo), f"{REPO}/git/commits/{revision}": (200, {"sha": revision}),
+        run_path: (200, {"id": RUN, "workflow_id": 201, "run_attempt": 1, "repository": repo,
+                         "head_repository": repo, "head_sha": revision, "head_branch": "source",
+                         "path": WORKFLOW, "event": "workflow_dispatch", "status": "completed",
+                         "conclusion": "success"}),
+        f"{run_path}/attempts/1/jobs?per_page=100": (200, {"total_count": 1, "jobs": [
+            {"id": 414, "run_id": RUN, "head_sha": revision, "name": "Mandor sandbox acceptance",
+             "status": "completed", "conclusion": "success", "steps": [
+                 {"name": "Check runner arithmetic", "status": "completed", "conclusion": "success"}]}]}),
+        issue_path: (200, {"id": 301, "number": ISSUE, "state": "open",
+                           "repository_url": "https://api.github.com" + REPO}),
+    }
+    token = "ghs_fixture_qa204_never_real"
+    monkeypatch.setenv("MANDOR_GITHUB_TOKEN", token)
+    routed = []
+
+    def get(self, path, *, token):
+        assert token == "ghs_fixture_qa204_never_real" and path in responses, path
+        routed.append(path)
+        status, body = responses[path]
+        return status, json.dumps(body).encode()
+
+    monkeypatch.setattr("mandor.sandbox_github._DirectHttps.get", get)
+    session = tmp_path / "owner"
+
+    def run(step, *args):
+        code = main(["owner-test", step, "--session", str(session), *map(str, args)])
+        out = capsys.readouterr()
+        assert token not in out.out + out.err
+        return code, json.loads(out.out or out.err)
+
+    def start(mode):
+        rc, _ = run("init", "--target", config, "--checkout", checkout, "--file", "subject.py",
+                    "--source-sha256", checksum, "--source-run-id", RUN, "--source-attempt", 1,
+                    "--issue", ISSUE, "--provider", "grok", "--model", MODEL,
+                    "--execution-mode", mode)
+        assert rc == 0 and not routed
+
+    def paid():
+        return run("code", "--confirm-sha256", checksum, "--allow-provider", "--share-file",
+                   "--accept-cost", "--allow-github-read")
+
+    return start, run, paid, responses, issue_path, routed, session
+
+
+def test_nonexistent_tracker_never_reaches_paid_adapter(operator):
+    start, run, paid, responses, issue_path, routed, session = operator
+    start("direct")
+    responses[issue_path] = (404, {"message": "not found"})
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("http.client.HTTPSConnection", _no_paid_transport)
+        rc, _ = run("source-observe", "--allow-github-read")
+        assert rc != 0 and issue_path in routed
+        assert paid()[0] != 0
+    assert not (session / "coding.json").exists()
+
+
+def test_tracker_identity_rechecked_before_provider_spend(operator, monkeypatch):
+    start, run, paid, responses, issue_path, routed, session = operator
+    start("direct")
+    assert run("source-observe", "--allow-github-read")[0] == 0
+    before = routed.count(issue_path)
+    responses[issue_path] = (200, {**responses[issue_path][1], "id": 999})
+    monkeypatch.setattr("http.client.HTTPSConnection", _no_paid_transport)
+    assert paid()[0] != 0
+    assert routed.count(issue_path) > before and not (session / "coding.json").exists()
+
+
+def test_canonical_mode_never_calls_direct_provider(operator, monkeypatch):
+    start, run, paid, _, _, _, session = operator
+    start("canonical")
+    assert run("source-observe", "--allow-github-read")[0] == 0
+    monkeypatch.setattr("http.client.HTTPSConnection", _no_paid_transport)
+    assert paid()[0] != 0
+    assert not (session / "coding.json").exists()
+
+
+def test_timeout_never_redispatches_paid_run(operator, monkeypatch):
+    from test_grok_review import peer
+
+    start, run, paid, _, _, _, session = operator
+    start("direct")
+    assert run("source-observe", "--allow-github-read")[0] == 0
+    # A real HTTP POST reached a local test server, then its response was lost.
+    # The request count is captured by that server, not inferred from a fake return value.
+    with peer(monkeypatch, outcome="lost") as calls:
+        assert paid()[0] != 0
+        assert len(calls) == 1
+        assert run("recover-code")[0] != 0
+        assert paid()[0] != 0 and len(calls) == 1
+    assert not (session / "result.txt").exists() and not (session / "coding.json").exists()
+
+
+def _no_paid_transport(*args, **kwargs):
+    raise AssertionError("unexpected provider connection in a denied operation")
