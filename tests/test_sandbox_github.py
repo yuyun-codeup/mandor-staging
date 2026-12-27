@@ -74,9 +74,11 @@ class SandboxGitHubTests(TestCase):
         self.assertEqual(transport.get.call_count, 3)
 
     def test_no_token_fallback_and_no_read_before_verification(self):
-        with mock.patch.dict("os.environ", {"GH_TOKEN": TOKEN, "GITHUB_TOKEN": TOKEN}, clear=True):
-            with self.assertRaisesRegex(SandboxGitHubError, "invalid_installation_token"):
-                self.client()
+        with (
+            mock.patch.dict("os.environ", {"GH_TOKEN": TOKEN, "GITHUB_TOKEN": TOKEN}, clear=True),
+            self.assertRaisesRegex(SandboxGitHubError, "invalid_installation_token"),
+        ):
+            self.client()
         transport = mock.Mock()
         client = self.client(token=TOKEN, transport=transport)
         for fun in [lambda: client.get_jobs(9, 1), lambda: client.get_run(9)]:
