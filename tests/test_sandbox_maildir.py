@@ -2,6 +2,8 @@
 
 import json
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -128,3 +130,32 @@ def test_init_rejects_foreign_or_existing(enrolled, tmp_path):
         Path(other).stat()
     assert main(["sandbox", "notify-init", *common[:-1], str(other), "--confirm-local-maildir"]) != 0
     assert not other.exists()
+
+
+def test_parallel_reconciler_cannot_publish_twice(enrolled, monkeypatch):
+    directory, maildir, _, _ = enrolled
+    entered, resume = threading.Event(), threading.Event()
+    original_link = os.link
+
+    def pause_after_visibility(*args, **kwargs):
+        original_link(*args, **kwargs)
+        entered.set()
+        assert resume.wait(10)
+
+    monkeypatch.setattr("mandor.sandbox_maildir.os.link", pause_after_visibility)
+
+    def publish():
+        with open_store(directory) as store:
+            return deliver(store, "demo", EVENT, maildir)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(publish)
+        try:
+            assert entered.wait(10)
+            with pytest.raises(BlockingIOError):
+                publish()
+        finally:
+            resume.set()
+        assert pending.result(10) == "delivered"
+    assert publish() == "already_delivered"
+    assert len(list((maildir / "new").iterdir())) == 1

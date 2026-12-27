@@ -253,6 +253,14 @@ def deliver(store: SQLiteStore, project: str, event_id: str, maildir: Path) -> s
         os.fsync(fds["new"])
         os.fsync(fds["cur"])
         with store.transaction(immediate=True) as con:
+            receipt = con.execute("SELECT 1 FROM outbox_deliveries WHERE event_id=? AND consumer_id=?",
+                                  (event_id, consumer)).fetchone()
+            if receipt:
+                proof = con.execute("SELECT message_digest,state FROM sandbox_maildir_delivery "
+                                    "WHERE event_id=?", (event_id,)).fetchone()
+                if not proof or tuple(proof) != (checksum, "delivered"):
+                    raise ValueError("inconsistent concurrent receipt")
+                return "already_delivered"
             con.execute("INSERT INTO outbox_deliveries(event_id,consumer_id,delivered_at,attempts) "
                         "VALUES(?,?,?,?)", (event_id, consumer, datetime.now(UTC).isoformat(), attempts))
             con.execute("UPDATE sandbox_maildir_delivery SET state='delivered' WHERE event_id=?",
