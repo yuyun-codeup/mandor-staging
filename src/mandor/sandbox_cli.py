@@ -98,6 +98,24 @@ def _observe(config: dict[str, Any], run_id: int, attempt: int) -> dict[str, Any
     })
 
 
+def preflight_observation(config: dict[str, Any], args: argparse.Namespace) -> None:
+    validate_config(config)
+    if args.allow_network is not True:
+        raise ValueError("network consent required")
+    if not all(type(x) is int and 0 < x <= 2**53 - 1 for x in (args.run_id, args.attempt)):
+        raise ValueError("invalid run binding")
+    if os.path.lexists(args.evidence):
+        raise FileExistsError()
+
+
+def execute_observation(config: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    """Shared native observer; consume the validated in-memory target, not a reread path."""
+    preflight_observation(config, args)
+    report = _observe(config, args.run_id, args.attempt)
+    write_new_json(args.evidence, report)
+    return report
+
+
 def run(args: argparse.Namespace) -> int:
     try:
         if args.sandbox_action in {"webhook-capture", "webhook-listen", "webhook-reconcile"}:
@@ -132,12 +150,7 @@ def run(args: argparse.Namespace) -> int:
         if not args.allow_network:
             print("mandor: observe requires explicit --allow-network", file=sys.stderr)
             return 2
-        if not all(type(x) is int and 0 < x <= 2**53 - 1 for x in (args.run_id, args.attempt)):
-            raise ValueError("invalid run binding")
-        if os.path.lexists(args.evidence):
-            raise FileExistsError()
-        report = _observe(config, args.run_id, args.attempt)
-        write_new_json(args.evidence, report)
+        report = execute_observation(config, args)
         print(json.dumps({"state": report["state"], "reason": report["reason"],
                           "evidence_written": True, "release_authorized": False}, sort_keys=True))
         return {"succeeded": 0, "failed": 1}.get(report["state"], 3)

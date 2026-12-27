@@ -9,7 +9,8 @@ import sys
 
 from mandor.project_access import ProjectAccessController, Role
 
-from .catalog import catalog_manifest, checked_config, list_catalog
+from . import live
+from .catalog import catalog_manifest, checked_config, list_catalog, operational_profile
 from .models import PluginError, PluginManifest, PluginPrincipal, parse_json, scope_id
 from .registry import PluginRegistry
 
@@ -40,10 +41,13 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     parser.add_argument("--db", help="dedicated plugin SQLite file in a trusted directory")
     parser.add_argument("--project", help="local project scope")
     actions = parser.add_subparsers(dest="plugin_action", required=True)
+    live.add_parser(actions)
     for name, description in (
         ("catalog", "list bundled adapters"),
+        ("profile", "show runtime, dependencies, effect and opt-in requirements"),
         ("describe", "show a bundled manifest"),
         ("list", "list installed plugins"),
+        ("admission", "read a project-bound historical admission (not proof of execution)"),
         ("audit", "read a page of committed plugin mutations in this project"),
         ("inspect", "inspect a current binding"),
         ("install", "register disabled, optionally verifying a manifest from stdin"),
@@ -88,7 +92,7 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
             )
         if name == "rollback":
             sub.add_argument("--to", type=int, required=True, help="prior configured revision")
-        if name in {"pin", "snapshot"}:
+        if name in {"pin", "snapshot", "admission"}:
             sub.add_argument("--run", required=True, help="opaque local run id")
         if name == "use":
             sub.add_argument("capability", metavar="CAPABILITY")
@@ -110,6 +114,8 @@ def _dispatch(args: argparse.Namespace) -> object:
     action = args.plugin_action
     if action == "catalog":
         return [item.safe_dict() for item in list_catalog()]
+    if action == "profile":
+        return operational_profile(args.plugin_id)
     if action == "describe":
         return catalog_manifest(args.plugin_id).safe_dict()
     if not args.db or not args.project:
@@ -125,9 +131,9 @@ def _dispatch(args: argparse.Namespace) -> object:
                 raise PluginError("manifest_mismatch")
 
     access, who = local_principal(
-        args.project, management=action in _MANAGEMENT, auditing=action == "audit"
+        args.project, management=action in _MANAGEMENT, auditing=action in {"audit", "admission"}
     )
-    read_only = action not in _MANAGEMENT and action != "pin"
+    read_only = action not in _MANAGEMENT and action not in {"pin", "invoke"}
     with PluginRegistry(
         args.db, access=access, read_only=read_only, create=action == "install"
     ) as registry:
@@ -140,6 +146,18 @@ def _dispatch(args: argparse.Namespace) -> object:
         if action == "list":
             return [item.safe_dict() for item in registry.list(who, project)]
         plugin = args.plugin_id
+        if action == "admission":
+            return registry.admission(who, project, args.run, plugin)
+        if action == "invoke":
+            try:
+                return live.invoke_pinned(registry, who, project, args.run, plugin,
+                                          expected_revision=args.revision, args=args)
+            except PluginError:
+                raise
+            except KeyboardInterrupt:
+                raise PluginError("interrupted_check_native_receipt") from None
+            except Exception:  # noqa: BLE001 - sanitize provider, source and environment diagnostics.
+                raise PluginError("adapter_denied_or_unknown_check_native_receipt") from None
         if action == "install":
             return registry.install(
                 who, project, manifest, _refs(args.ref), expected_revision=args.expected
@@ -175,5 +193,8 @@ def run(args: argparse.Namespace) -> int:
     except (OSError, sqlite3.Error):
         print("mandor: plugin store_unavailable", file=sys.stderr)
         return 1
+    if isinstance(result, live.InvocationResult):
+        print(json.dumps({"admission": result.admission, "receipt": result.receipt}, sort_keys=True))
+        return result.exit_code
     print(json.dumps(result, sort_keys=True))
     return 0

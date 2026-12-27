@@ -114,4 +114,22 @@ if __name__ == "__main__":
                                    *state, "--output", str(export)])
             assert saved["artifact_sha256"] == hashlib.sha256(export.read_bytes()).hexdigest()
             assert export.read_text() == "The sample returns x plus one."
+            registry = ["plugins", "--db", str(root / "plugins.db"), "--project", "ci"]
+            assert not invoke(entry, [*registry, "install", "codex-cli", "--ref",
+                                      "mode_ref=policy://operator/consent"])["enabled"]
+            invoke(entry, [*registry, "enable", "codex-cli", "--expected", "1"])
+            invoke(entry, [*registry, "pin", "codex-cli", "--run", "plugin-run"])
+            rc = [*registry, "invoke", "codex-cli", "--run", "plugin-run", "--revision", "2",
+                  "--checkout", str(repo), "--commit", revision, "--file", name, "--sha256", pin,
+                  "--model", "gpt-5.4", *state, "--archive", str(archive),
+                  "--share-file", "--allow-provider", "--accept-cost"]
+            plugin = invoke(entry, rc)
+            assert plugin["admission"]["revision"] == 2 and plugin["receipt"]["state"] == "review_pending"
+            assert plugin["receipt"]["input_sha256"] == pin and not plugin["admission"]["reused"]
+            assert invoke(entry, rc)["receipt"]["replayed"] and ControlledHTTPS.calls == 2
+            received = root / "plugin.txt"
+            receipt = invoke(entry, ["codex", "receipt", "--project", "ci", "--run-key", "plugin-run",
+                                     *state, "--output", str(received)])
+            assert receipt["artifact_sha256"] == hashlib.sha256(received.read_bytes()).hexdigest()
+            assert received.read_bytes() == export.read_bytes()
     print("Installed Mandor + official Codex 0.180.0 + real isolated OS process; controlled HTTPS; NOT LIVE.")
