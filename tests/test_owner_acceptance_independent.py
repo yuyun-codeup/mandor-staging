@@ -214,7 +214,7 @@ def test_prior_canonical_receipt_cannot_authorize_new_route(operator, tmp_path, 
     """Two genuinely distinct private registries must not turn one review into a second charge."""
     from test_grok_review import peer
 
-    start, run, _, _, _, session = operator
+    start, run, _, _, _, _, session = operator
     start("canonical")
     assert run("source-observe", "--allow-github-read")[0] == 0
     project, key = "qa-test", run("status")[1]["coding_run_key"]
