@@ -77,6 +77,9 @@ def wire(scenario, seen):
         payloads[2] = {**info, "status": "future_status", "conclusion": None}
 
     if scenario.startswith("review_"):
+        # GitHub may omit run_attempt on job objects. The actual attempt-specific route and
+        # second run read are still compulsory; don't rely on a fixture-only job field.
+        job.pop("run_attempt")
         api = f"https://api.github.com{prefix}"
         pr = {"number": 2, "id": 1002, "state": "open", "draft": False, "merged": False,
               "user": {"id": 13}, "base": {"repo": ref},
