@@ -218,3 +218,18 @@ def test_existing_external_admission_never_becomes_new_canonical_execution(workf
     assert "existing_plugin_admission" in capsys.readouterr().err
     assert not calls and owner_task.read_status(state, project, run)["attempt_state"] == "pending"
     assert not list(state.glob("provider-*"))
+
+
+def test_expiry_inside_provider_preflight_prevents_first_codex_request(workflow, monkeypatch):
+    state, project, run, args, flags, _, calls = workflow
+    real = codex_cli._live
+
+    def expired_after_registry_admission(a, blob):
+        with owner_task._store(state, write=True) as store, store.transaction(immediate=True) as db:
+            db.execute("UPDATE leases SET expires_at='2000-01-01T00:00:00Z'")
+        return real(a, blob)
+
+    monkeypatch.setattr(codex_cli, "_live", expired_after_registry_admission)
+    assert cli.main(["owner-task", "execute", *args, *flags]) != 0
+    assert calls == []
+    assert owner_task.read_status(state, project, run)["recovery"] == "unknown_observe_only"

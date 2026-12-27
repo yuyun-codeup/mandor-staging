@@ -88,10 +88,19 @@ def _store(root: Path, *, create=False, write=False):
         raise OwnerError("unsafe_owner_database")
     for suffix in ("-wal", "-shm", "-journal"):
         side = path.with_name(path.name + suffix)
-        if side.exists() or side.is_symlink():
-            owned_path(side, directory=False, private=True)
-            if suffix != "-journal" or side.stat().st_nlink != 1:
-                raise OwnerError("unsupported_database_sidecar")
+        try:
+            meta = side.lstat()
+        except FileNotFoundError:
+            # A matching rollback journal may disappear when a competing writer commits.
+            continue
+        if (
+            suffix != "-journal"
+            or not stat.S_ISREG(meta.st_mode)
+            or meta.st_nlink != 1
+            or meta.st_uid != os.geteuid()
+            or meta.st_mode & 0o077
+        ):
+            raise OwnerError("unsupported_database_sidecar")
     mode = "rw" if create or write else "ro"
     db = sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=5, isolation_level=None)
     store = SQLiteStore(db)

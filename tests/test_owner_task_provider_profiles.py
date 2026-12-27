@@ -51,7 +51,10 @@ def provider_boundary(provider, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(("provider", "plugin"), [("claude", "claude-code"), ("grok", "grok")])
-def test_native_owner_graph_multiple_providers(provider, plugin, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("expire_before_send", [False, True])
+def test_native_owner_graph_multiple_providers(
+    provider, plugin, tmp_path, monkeypatch, capsys, expire_before_send
+):
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
     repo = tmp_path / "source"
@@ -132,6 +135,38 @@ def test_native_owner_graph_multiple_providers(provider, plugin, tmp_path, monke
         assert cli.main(["owner-task", "enqueue", *selected]) == 0
         assert not calls
         capsys.readouterr()
+        if expire_before_send:
+            from mandor.plugins import PluginRegistry
+
+            admit = PluginRegistry.admit_live
+
+            def expire_after_admission(registry, *a, **kw):
+                result = admit(registry, *a, **kw)
+                with (
+                    owner_task._store(state, write=True) as store,
+                    store.transaction(immediate=True) as db,
+                ):
+                    db.execute("UPDATE leases SET expires_at='2000-01-01T00:00:00Z'")
+                return result
+
+            monkeypatch.setattr(PluginRegistry, "admit_live", expire_after_admission)
+            assert (
+                cli.main(
+                    [
+                        "owner-task",
+                        "execute",
+                        *selected,
+                        *native,
+                        "--allow-provider",
+                        "--share-file",
+                        "--accept-cost",
+                    ]
+                )
+                != 0
+            )
+            assert not calls
+            assert owner_task.read_status(state, project, run)["recovery"] == "unknown_observe_only"
+            return
         for _ in range(2):
             assert (
                 cli.main(

@@ -51,12 +51,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
+    from mandor.owner_test import cli as owner_test
     from mandor.plugins import cli as plugins
     from mandor.runners import owner_process
     from mandor.specify import cli as specify
 
     grok_review.add_parser(commands)
     claude_cli.add_parser(commands)
+    owner_test.add_parser(commands)
     owner_backup.add_parser(commands)
     owner_task_cli.add_parser(commands)
     owner_process.add_parser(commands)
@@ -83,6 +85,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return grok_review.run(args)
     if args.command == "claude":
         return claude_cli.run(args)
+    if args.command == "owner-test":
+        return owner_test.run(args)
     if args.command == "owner-backup":
         return owner_backup.run(args)
     if args.command == "owner-task":
