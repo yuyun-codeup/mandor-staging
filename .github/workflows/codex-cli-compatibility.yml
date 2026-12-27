@@ -1,0 +1,37 @@
+name: Codex CLI isolated compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/mandor/codex*"
+      - "tools/check_codex_cli.py"
+      - "examples/codex/sample.py"
+      - ".github/workflows/codex-cli-compatibility.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/mandor/codex*"
+      - "tools/check_codex_cli.py"
+      - "examples/codex/sample.py"
+      - ".github/workflows/codex-cli-compatibility.yml"
+permissions:
+  contents: read
+jobs:
+  actual-cli-no-credentials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare pinned public runtime (no provider account)
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --max-time 150 \
+            -o "$RUNNER_TEMP/codex.tar.gz" https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-unknown-linux-musl.tar.gz
+          docker pull python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+      - name: Run official CLI without external network and without an API key
+        run: PYTHONPATH=src python tools/check_codex_cli.py "$(git rev-parse HEAD)" "$RUNNER_TEMP/codex.tar.gz"
