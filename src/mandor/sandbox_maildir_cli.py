@@ -40,6 +40,9 @@ def run(args: argparse.Namespace) -> int:
             state = "enrolled"
         else:
             state = deliver(store, project, args.event_id, args.maildir)
-    print(json.dumps({"delivery": state, "channel": "local_maildir", "external_delivery": False,
-                      "publish_authorized": False}, sort_keys=True))
+    result = {"delivery": state, "channel": "local_maildir", "external_delivery": False,
+              "publish_authorized": False}
+    if args.sandbox_action == "notify":
+        result["event_id"] = args.event_id
+    print(json.dumps(result, sort_keys=True))
     return 0 if state in {"enrolled", "delivered", "already_delivered", "reconciled"} else 3

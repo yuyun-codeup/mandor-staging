@@ -46,7 +46,7 @@ def test_cli_delivery_redacted_and_not_repeated(enrolled, capsys):
     assert main(cmd) == 0
     report = json.loads(capsys.readouterr().out)
     assert report == {"delivery": "delivered", "channel": "local_maildir",
-                      "external_delivery": False, "publish_authorized": False}
+                      "external_delivery": False, "publish_authorized": False, "event_id": EVENT}
     message, = (maildir / "new").iterdir()
     raw = message.read_bytes()
     assert b"Decision: approval_observed" in raw and b"Artifact-SHA256: " in raw
