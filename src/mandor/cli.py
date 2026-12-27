@@ -40,7 +40,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import claude_cli, codex_cli, grok_review, owner_task_cli, provider_pilot, sandbox_cli
+    from mandor import (
+        claude_cli,
+        codex_cli,
+        grok_review,
+        owner_task_cli,
+        provider_pilot,
+        sandbox_cli,
+    )
     from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.owner_test import cli as owner_test
