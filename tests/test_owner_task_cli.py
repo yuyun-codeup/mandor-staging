@@ -203,3 +203,18 @@ def test_reconcile_already_billed_native_result_after_disable(workflow, monkeypa
     result = json.loads(capsys.readouterr().out)
     assert result["attempt_state"] == "succeeded" and result["decision"] == "HOLD"
     assert owner_task.read_status(state, project, run) == result and len(calls) == 1
+
+
+def test_existing_external_admission_never_becomes_new_canonical_execution(workflow, capsys):
+    from mandor.plugins import PluginRegistry
+    from mandor.plugins.cli import local_principal
+
+    state, project, run, args, flags, _, calls = workflow
+    regpath = args[args.index("--registry") + 1]
+    access, who = local_principal(project)
+    with PluginRegistry(regpath, access=access, create=False) as reg:
+        reg.admit_live(who, project, run, "codex-cli", 2, "e" * 64, scope_sha256="c" * 64)
+    assert cli.main(["owner-task", "execute", *args, *flags]) == 1
+    assert "existing_plugin_admission" in capsys.readouterr().err
+    assert not calls and owner_task.read_status(state, project, run)["attempt_state"] == "pending"
+    assert not list(state.glob("provider-*"))

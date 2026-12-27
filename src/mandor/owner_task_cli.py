@@ -14,7 +14,7 @@ from pathlib import Path
 
 from mandor import owner_task as tasks
 from mandor.orca.local import owned_path, read_file
-from mandor.plugins import PluginRegistry
+from mandor.plugins import PluginError, PluginRegistry
 from mandor.plugins.catalog import catalog_manifest
 from mandor.plugins.cli import local_principal
 from mandor.plugins.models import scope_id
@@ -135,12 +135,35 @@ def _verify_admission(reg, s, receipt):
         raise tasks.OwnerError("native_evidence_has_no_matching_admission")
 
 
-def _native_dir(root, provider, *, create=False):
-    target = root / ("provider-" + provider)
+def _native_dir(root, selection, *, create=False):
+    with tasks._store(root) as store, store.transaction() as c:
+        slot = tasks._bound(c, selection)["native_slot"]
+    if (
+        not isinstance(slot, str)
+        or len(slot) != 32
+        or any(ch not in "0123456789abcdef" for ch in slot)
+    ):
+        raise tasks.OwnerError("native_reservation_missing")
+    target = root / ("provider-" + selection.provider + "-" + slot)
     if create:
-        target.mkdir(mode=0o700, exist_ok=True)
+        # A fresh unpredictable store prevents attaching a preceding direct native invocation.
+        target.mkdir(mode=0o700, exist_ok=False)
+        tasks._sync(root)
     owned_path(target, directory=True, private=True)
     return target
+
+
+def _no_previous_admission(reg, selection):
+    _, auditor = local_principal(selection.project, auditing=True)
+    try:
+        reg.admission(
+            auditor, selection.project, selection.run, tasks._PROFILES[selection.provider]
+        )
+    except PluginError as exc:
+        if exc.reason != "admission_not_found":
+            raise
+    else:
+        raise tasks.OwnerError("existing_plugin_admission_not_a_new_canonical_task")
 
 
 def _native_args(args, state):
@@ -192,7 +215,7 @@ def _native_args(args, state):
 
 
 def _native_artifact(root, s):
-    state = _native_dir(root, s.provider)
+    state = _native_dir(root, s)
     if s.provider == "codex":
         from mandor.codex_cli import load_receipt
 
@@ -254,11 +277,12 @@ def _dispatch(args):
         old = tasks.bound_status(args.state_dir, s)
         if old["attempt_state"] != "pending":
             return old
-        native_dir = _native_dir(args.state_dir, s.provider, create=True)
-        native = _native_args(args, native_dir)
+        _no_previous_admission(reg, s)
+        native = _native_args(args, args.state_dir)
         with tasks._store(args.state_dir, write=True) as store:
             fence = tasks.claim(store, s, now=tasks._now())
             try:
+                native.state_dir = _native_dir(args.state_dir, s, create=True)
                 _validate_pin(reg, who, s)
                 with store.transaction() as c:
                     tasks._fence(c, s, old["attempt_id"], fence, tasks._now())
@@ -271,7 +295,11 @@ def _dispatch(args):
                     expected_revision=s.plugin_revision,
                     args=native,
                 )
-                if result.exit_code != 0:
+                if (
+                    result.exit_code != 0
+                    or result.admission.get("reused") is not False
+                    or result.receipt.get("replayed") is True
+                ):
                     raise tasks.OwnerError("native_outcome_uncertain")
                 receipt, content = _native_artifact(args.state_dir, s)
                 for key in (
