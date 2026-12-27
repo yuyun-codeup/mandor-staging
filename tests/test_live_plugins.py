@@ -65,6 +65,10 @@ def test_github_registry_native_adapter_exact_pin_and_consent(tmp_path, monkeypa
     assert result["receipt"] == json.loads(output.read_text())
     assert result["receipt"]["state"] == "running" and result["admission"]["plugin_id"] == "github-actions"
     record = cli(["admission", "github-actions", "--run", "work"], 0)
+    from mandor.plugins.provenance import receipt_scope_sha256
+
+    assert record["receipt_scope_sha256"] == receipt_scope_sha256("github-actions", result["receipt"])
+    assert record["receipt_scope_sha256"] != receipt_scope_sha256("github-actions", {**result["receipt"], "run_id": 28})
     assert record == {k: v for k, v in result["admission"].items() if k != "reused"}
     assert len(calls) == 3 and result["admission"]["revision"] == 2
     second = invoke.copy()
@@ -101,9 +105,9 @@ def test_foreign_principal_cannot_use_a_pin_and_historical_schema_upgrades(tmp_p
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     with PluginRegistry(path, access=admin_access, create=False) as reg:
         with pytest.raises(PluginError, match="access_denied"):
-            reg.admit_live(foreign, "alpha", "task", "github-actions", 2, "a" * 64)
-        assert reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64)["revision"] == 2
-        assert reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64)["reused"]
+            reg.admit_live(foreign, "alpha", "task", "github-actions", 2, "a" * 64, scope_sha256="b" * 64)
+        assert reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64, scope_sha256="b" * 64)["revision"] == 2
+        assert reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64, scope_sha256="b" * 64)["reused"]
 
 
 @pytest.mark.parametrize("missing", ["allow_provider", "share_file", "accept_cost"])
@@ -130,3 +134,35 @@ def test_codex_registry_denial_precedes_source_or_credential_reads(tmp_path, mis
             invoke_pinned(reg, who, "alpha", "task", "codex-cli", expected_revision=3, args=args)
         with pytest.raises(PluginError, match="pin_not_found"):
             invoke_pinned(reg, who, "alpha", "new", "codex-cli", expected_revision=2, args=args)
+
+
+def test_legacy_v2_admission_not_reinterpreted_as_verified_output(tmp_path):
+    path = tmp_path / "registry.db"
+    access, admin = local_principal("alpha", management=True)
+    with PluginRegistry(path, access=access) as reg:
+        reg.install(admin, "alpha", GITHUB_ACTIONS, {"mode_ref": OPERATOR})
+        reg.change(admin, "alpha", "github-actions", "enable", expected_revision=1)
+        reg.pin(admin, "alpha", "task", "github-actions")
+        reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64, scope_sha256="b" * 64)
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE plugin_admissions DROP COLUMN receipt_scope_sha256")
+        db.execute("PRAGMA user_version=2")
+    with PluginRegistry(path, access=access, read_only=True) as reg:
+        assert reg.admission(admin, "alpha", "task", "github-actions")["receipt_scope_sha256"] is None
+    with PluginRegistry(path, access=access, create=False) as reg:
+        assert reg.admission(admin, "alpha", "task", "github-actions")["receipt_scope_sha256"] is None
+        with pytest.raises(PluginError, match="receipt_scope_unconfirmed"):
+            reg.admit_live(admin, "alpha", "task", "github-actions", 2, "a" * 64, scope_sha256="b" * 64)
+
+
+def test_completed_native_receipt_does_not_inherit_different_admission():
+    from mandor.plugins.live import InvocationResult
+    from mandor.plugins.provenance import receipt_scope_sha256
+
+    report = {"project_id": "p", "run_key": "r", "source": "owner_codex_cli", "provider": "openai",
+              "adapter": "codex_cli", "cli_version": "0.180.0", "model": "gpt-example",
+              "commit_sha": "c" * 40, "input_sha256": "e" * 64, "state": "review_pending"}
+    admission = {"plugin_id": "codex-cli", "receipt_scope_sha256": receipt_scope_sha256("codex-cli", report)}
+    assert InvocationResult(admission, report, 0).receipt is report
+    with pytest.raises(PluginError, match="receipt_scope_mismatch"):
+        InvocationResult(admission, {**report, "input_sha256": "f" * 64}, 0)

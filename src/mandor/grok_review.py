@@ -8,6 +8,7 @@ import json
 import os
 import re
 import signal
+import stat
 import subprocess
 import threading
 from contextlib import contextmanager
@@ -121,6 +122,13 @@ def _deadline():
 
 
 def _shareable(data, token):
+    from mandor.codex_source import ReviewError
+    from mandor.provider_redaction import check_private_text
+
+    try:
+        check_private_text(data.decode("utf-8"), token)
+    except (UnicodeError, ReviewError):
+        raise GrokFailure("sensitive_review_rejected") from None
     if token.encode() in data or re.search(
         rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:xai-|sk-|gh[pousr]_|github_pat_)[a-zA-Z0-9_-]{8,}"
         rb"""|(?:password|api[_-]?key|access[_-]?token|secret)\s*[:=]\s*["'][^"'\s]{6,}""",
@@ -175,7 +183,7 @@ def _request(model, source, token):
 
 
 @contextmanager
-def _private_run(root, project, run_key):
+def _private_run(root, project, run_key, *, existing=False):
     # The caller creates one trusted 0700 state root outside the source checkout.
     # Root-relative descriptor traversal prevents symlink and path-substitution races.
     if not root.is_absolute() or ".." in root.parts or len(root.parts) < 2:
@@ -191,13 +199,17 @@ def _private_run(root, project, run_key):
         if mode.st_uid != os.geteuid() or mode.st_mode & 0o077:
             raise GrokFailure("invalid_state_root")
         key = hashlib.sha256(f"grok\0{project}\0{run_key}".encode()).hexdigest()
-        try:
-            os.mkdir(key, 0o700, dir_fd=fd)
-        except FileExistsError:
-            raise GrokFailure("already_reserved_never_retry") from None
-        os.fsync(fd)
+        if not existing:
+            try:
+                os.mkdir(key, 0o700, dir_fd=fd)
+            except FileExistsError:
+                raise GrokFailure("already_reserved_never_retry") from None
+            os.fsync(fd)
         child = os.open(key, flags, dir_fd=fd)
         try:
+            meta = os.fstat(child)
+            if meta.st_uid != os.geteuid() or meta.st_mode & 0o077:
+                raise GrokFailure("invalid_state_root")
             yield child, key
         finally:
             os.close(child)
@@ -234,33 +246,75 @@ def add_parser(commands):
     p.add_argument("--confirm-sha256", help="retype the approved source digest for a paid request")
 
 
-def run(args) -> int:
+def _binding(args) -> dict:
+    project = _identifier(args.project, r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+    key = _identifier(args.run_key, r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+    if type(args.attempt) is not int or not 1 <= args.attempt <= 1000000:
+        raise GrokFailure("invalid_scope")
+    model = _identifier(args.model, r"grok-[0-9][a-z0-9.-]{0,63}")
+    if any(v in model for v in ("multi-agent", "image", "audio", "video")):
+        raise GrokFailure("unsupported_model")
+    return {"schema": 1, "source": "owner_grok_xai_responses", "provider": "grok",
+            "adapter": "xai_responses", "model": model, "project_id": project,
+            "run_key": key, "attempt": args.attempt,
+            "commit_sha": _identifier(args.revision, r"[0-9a-f]{40}"),
+            "input_sha256": _identifier(args.sha256, r"[0-9a-f]{64}"),
+            "publish_authorized": False, "release_authorized": False}
+
+
+def _read_at(directory, name, limit):
+    flags = os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK
+    with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid()
+            or info.st_mode & 0o077 or not 0 < info.st_size <= limit):
+            raise GrokFailure("invalid_state")
+        data = stream.read(limit + 1)
+        if len(data) != info.st_size:
+            raise GrokFailure("invalid_state")
+        return data
+
+
+def inspect_saved(args) -> tuple[dict, int]:
+    """Reconcile the original exact scope from private local files. Never use a credential."""
+    base = _binding(args)
+    with _private_run(args.state_dir, base["project_id"], base["run_key"], existing=True) as (fd, loc):
+        raw = json.loads(_read_at(fd, "request.json", 8192), object_pairs_hook=_unique)
+        if json.dumps(raw, sort_keys=True) != json.dumps({**base, "state": "reserved"}, sort_keys=True):
+            raise GrokFailure("reservation_mismatch")
+        try:
+            r = json.loads(_read_at(fd, "receipt.json", 8192), object_pairs_hook=_unique)
+        except FileNotFoundError:
+            return {**base, "state": "unknown", "reason": "reserved_do_not_retry",
+                    "artifact_sha256": None, "private_run_directory": loc}, 2
+        if not isinstance(r, dict) or any(type(r.get(k)) is not type(v) or r[k] != v for k, v in base.items()):
+            raise GrokFailure("receipt_mismatch")
+        if r.get("state") == "unknown":
+            if set(r) != {*base, "state", "reason", "artifact_sha256"} or r["artifact_sha256"] is not None:
+                raise GrokFailure("invalid_receipt")
+            return {**base, "state": "unknown", "reason": "provider_outcome_uncertain",
+                    "artifact_sha256": None, "private_run_directory": loc}, 2
+        if set(r) != {*base, "state", "artifact_sha256"} or r.get("state") != "review_pending":
+            raise GrokFailure("invalid_receipt")
+        digest = _identifier(r["artifact_sha256"], r"[0-9a-f]{64}")
+        data = _read_at(fd, "review.txt", 16384)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise GrokFailure("artifact_drift")
+        from mandor.provider_redaction import check_private_text
+
+        check_private_text(data.decode("utf-8"))
+        return {**r, "private_run_directory": loc}, 0
+
+
+def execute(args) -> tuple[dict, int]:
     from mandor.codex_source import ReviewError, git_blob
 
     flags = {"release_authorized": False, "publish_authorized": False}
     started = False
     try:
-        project = _identifier(args.project, r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-        key = _identifier(args.run_key, r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-        if not 1 <= args.attempt <= 1000000:
-            raise GrokFailure("invalid_scope")
-        model = _identifier(args.model, r"grok-[0-9][a-z0-9.-]{0,63}")
-        if any(v in model for v in ("multi-agent", "image", "audio", "video")):
-            raise GrokFailure("unsupported_model")
+        base = _binding(args)
+        project, key, model = base["project_id"], base["run_key"], base["model"]
         source = git_blob(args.repo, args.revision, args.source, args.sha256)
-        base = {
-            "schema": 1,
-            "source": "owner_grok_xai_responses",
-            "provider": "grok",
-            "adapter": "xai_responses",
-            "model": model,
-            "project_id": project,
-            "run_key": key,
-            "attempt": args.attempt,
-            "commit_sha": args.revision,
-            "input_sha256": args.sha256,
-            **flags,
-        }
         if args.operation == "plan":
             if (
                 args.allow_paid_source_upload
@@ -268,18 +322,8 @@ def run(args) -> int:
                 or args.confirm_sha256 is not None
             ):
                 raise GrokFailure("invalid_plan")
-            print(
-                json.dumps(
-                    {
-                        **base,
-                        "state": "offline_plan",
-                        "bytes_to_share": len(source),
-                        "max_output_tokens": MAX_TOKENS,
-                        "maximum_requests": 1,
-                    }
-                )
-            )
-            return 0
+            return {**base, "state": "offline_plan", "bytes_to_share": len(source),
+                    "max_output_tokens": MAX_TOKENS, "maximum_requests": 1}, 0
         if not (
             args.allow_paid_source_upload and args.confirm_sha256 == args.sha256 and args.state_dir
         ):
@@ -306,11 +350,15 @@ def run(args) -> int:
             except GrokFailure as exc:
                 receipt = {**base, "state": "unknown", "reason": str(exc), "artifact_sha256": None}
             _write(fd, "receipt.json", json.dumps(receipt).encode())
-            print(json.dumps({**receipt, "private_run_directory": location}))
-            return 0 if receipt["state"] == "review_pending" else 2
+            return {**receipt, "private_run_directory": location}, (0 if receipt["state"] == "review_pending" else 2)
     except (GrokFailure, ReviewError) as exc:
         reason = str(exc)
     except (OSError, ValueError, subprocess.SubprocessError, RuntimeError):
         reason = "local_preflight_or_storage_failed"
-    print(json.dumps({"state": "unknown" if started else "denied", "reason": reason, **flags}))
-    return 2
+    return {"state": "unknown" if started else "denied", "reason": reason, **flags}, 2
+
+
+def run(args) -> int:
+    result, code = execute(args)
+    print(json.dumps(result))
+    return code

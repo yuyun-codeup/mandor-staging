@@ -12,8 +12,11 @@ ORCA = PluginManifest(1, "observer", "orca", "1.0.0", ("observe",))
 SPECIFY = PluginManifest(1, "workflow", "specify", "1.0.0", ("preview",), ())
 GITHUB_ACTIONS = PluginManifest(1, "observer", "github-actions", "1.0.0", ("observe",), ("mode_ref",))
 CODEX_CLI = PluginManifest(1, "reviewer", "codex-cli", "1.0.0", ("review",), ("mode_ref",))
-_BUILTINS = (FAKE_TRACKER, ORCA, SPECIFY, GITHUB_ACTIONS, CODEX_CLI)
-LIVE = MappingProxyType({"github-actions": "observe", "codex-cli": "review"})
+CLAUDE = PluginManifest(1, "reviewer", "claude-code", "1.0.0", ("propose_test",), ("mode_ref",))
+GROK = PluginManifest(1, "reviewer", "grok", "1.0.0", ("review",), ("mode_ref",))
+_BUILTINS = (FAKE_TRACKER, ORCA, SPECIFY, GITHUB_ACTIONS, CODEX_CLI, CLAUDE, GROK)
+LIVE = MappingProxyType({"github-actions": "observe", "codex-cli": "review",
+                         "claude-code": "propose_test", "grok": "review"})
 OPERATOR = "policy://operator/consent"
 OFFLINE = "policy://operator/offline"
 
@@ -27,6 +30,12 @@ def operational_profile(plugin: str) -> dict[str, object]:
         "codex-cli": ("Codex CLI 0.180.0", "source-sharing, potentially billable",
                       ["verified Linux Codex archive", "Docker", "OpenAI API key"],
                       "one isolated process and at most one model request"),
+        "claude-code": ("Claude Code 2.1.358", "Python test proposal, potentially billable",
+                        ["verified official Claude binary", "Anthropic API key"],
+                        "one consented CLI turn; generated test is never executed"),
+        "grok": ("xAI Responses v1", "source-sharing, potentially billable",
+                 ["xAI API key", "eligible exact Grok text-model ID"],
+                 "one POST; no agent tools, shell or autonomous apply"),
         "fake-tracker": ("built-in", "fixture", [], "no external I/O"),
         "orca": ("see orca CLI", "separate observer command", [], "not live through this registry"),
         "specify": ("see specify CLI", "separate workflow command", [], "not live through this registry"),
@@ -42,6 +51,8 @@ if len(_CATALOG) != len(_BUILTINS):
 # Closed data references; none resolve to filesystem paths, credentials or network resources.
 _REFERENCE_VALUES = MappingProxyType(
     {
+        ("grok", "mode_ref"): frozenset({OFFLINE, OPERATOR}),
+        ("claude-code", "mode_ref"): frozenset({OFFLINE, OPERATOR}),
         ("github-actions", "mode_ref"): frozenset({OFFLINE, OPERATOR}),
         ("codex-cli", "mode_ref"): frozenset({OFFLINE, OPERATOR}),
         ("fake-tracker", "fixture_ref"): frozenset(

@@ -48,6 +48,7 @@ _SCHEMA = (
 _ADMISSIONS = """CREATE TABLE plugin_admissions(
     project_id TEXT NOT NULL, run_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
     revision INTEGER NOT NULL, target_sha256 TEXT NOT NULL, actor_id TEXT NOT NULL,
+    receipt_scope_sha256 TEXT,
     PRIMARY KEY(project_id,run_id,plugin_id),
     FOREIGN KEY(project_id,run_id,plugin_id) REFERENCES plugin_pins(project_id,run_id,plugin_id),
     FOREIGN KEY(project_id,plugin_id,revision) REFERENCES plugin_revisions(project_id,plugin_id,revision))"""
@@ -110,19 +111,22 @@ class PluginRegistry:
             db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
             app = db.execute("PRAGMA application_id").fetchone()[0]
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if app == _APP_ID and version in (1, 2):
+            if app == _APP_ID and version in (1, 2, 3):
                 tables = {
                     row[0]
                     for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")
                 }
                 expected = {"plugin_revisions", "plugin_pins", "plugin_audit"}
-                if version == 2:
+                if version >= 2:
                     expected.add("plugin_admissions")
                 if tables != expected:
                     raise PluginError("unrecognized_store")
                 if version == 1 and not read_only:
                     db.execute(_ADMISSIONS)
-                    db.execute("PRAGMA user_version=2")
+                    db.execute("PRAGMA user_version=3")
+                if version == 2 and not read_only:
+                    db.execute("ALTER TABLE plugin_admissions ADD COLUMN receipt_scope_sha256 TEXT")
+                    db.execute("PRAGMA user_version=3")
             elif (
                 create
                 and not read_only
@@ -134,7 +138,7 @@ class PluginRegistry:
                     db.execute(statement)
                 db.execute(f"PRAGMA application_id={_APP_ID}")
                 db.execute(_ADMISSIONS)
-                db.execute("PRAGMA user_version=2")
+                db.execute("PRAGMA user_version=3")
             else:
                 raise PluginError("unrecognized_store")
             db.commit()
@@ -455,27 +459,31 @@ class PluginRegistry:
         return live
 
     def admit_live(self, who: PluginPrincipal, project: str, run: str, plugin: str,
-                   revision: int, target: str) -> dict[str, object]:
+                   revision: int, target: str, *, scope_sha256: str) -> dict[str, object]:
         """Serialize admission with rollback/disable; do not hold locks over external I/O."""
         if type(target) is not str or not re.fullmatch("[0-9a-f]{64}", target):
             raise PluginError("invalid_target")
+        if type(scope_sha256) is not str or not re.fullmatch("[0-9a-f]{64}", scope_sha256):
+            raise PluginError("invalid_receipt_scope")
         with self._write():
             self.live_pin(who, project, run, plugin, revision)
             row = self._db.execute(
-                "SELECT revision,target_sha256,actor_id FROM plugin_admissions "
+                "SELECT revision,target_sha256,actor_id,receipt_scope_sha256 FROM plugin_admissions "
                 "WHERE project_id=? AND run_id=? AND plugin_id=?", (project, run, plugin)
             ).fetchone()
             if row is not None:
                 if (row["revision"], row["target_sha256"], row["actor_id"]) != (revision, target, who.actor_id):
                     raise PluginError("admission_conflict")
+                if row["receipt_scope_sha256"] != scope_sha256:
+                    raise PluginError("receipt_scope_unconfirmed")
             else:
                 self._db.execute(
-                    "INSERT INTO plugin_admissions(project_id,run_id,plugin_id,revision,target_sha256,actor_id)"
-                    " VALUES(?,?,?,?,?,?)", (project, run, plugin, revision, target, who.actor_id),
+                    "INSERT INTO plugin_admissions(project_id,run_id,plugin_id,revision,target_sha256,actor_id,receipt_scope_sha256)"
+                    " VALUES(?,?,?,?,?,?,?)", (project, run, plugin, revision, target, who.actor_id, scope_sha256),
                 )
             return {"source": "local_plugin_admission", "project_id": project, "run_key": run,
                     "plugin_id": plugin, "revision": revision, "capability": LIVE[plugin],
-                    "actor_id": who.actor_id, "target_sha256": target, "reused": row is not None,
+                    "actor_id": who.actor_id, "receipt_scope_sha256": scope_sha256, "target_sha256": target, "reused": row is not None,
                     "publish_authorized": False, "release_authorized": False}
 
     def admission(self, who: PluginPrincipal, project: str, run: str, plugin: str) -> dict:
@@ -484,10 +492,12 @@ class PluginRegistry:
         scope_id(run)
         if plugin not in LIVE:
             raise PluginError("capability_denied")
-        if self._db.execute("PRAGMA user_version").fetchone()[0] == 1:
+        version = self._db.execute("PRAGMA user_version").fetchone()[0]
+        if version == 1:
             raise PluginError("admission_not_found")
+        selector = "receipt_scope_sha256" if version >= 3 else "NULL AS receipt_scope_sha256"
         row = self._db.execute(
-            "SELECT revision,target_sha256,actor_id FROM plugin_admissions "
+            f"SELECT revision,target_sha256,actor_id,{selector} FROM plugin_admissions "
             "WHERE project_id=? AND run_id=? AND plugin_id=?", (project, run, plugin),
         ).fetchone()
         if row is None:
@@ -496,7 +506,11 @@ class PluginRegistry:
             or not isinstance(row["target_sha256"], str)
             or not re.fullmatch("[0-9a-f]{64}", row["target_sha256"])):
             raise PluginError("invalid_record")
+        witness = row["receipt_scope_sha256"]
+        if witness is not None and (type(witness) is not str or not re.fullmatch("[0-9a-f]{64}", witness)):
+            raise PluginError("invalid_record")
         return {"source": "local_plugin_admission", "project_id": project, "run_key": run,
+                "receipt_scope_sha256": witness,
                 "plugin_id": plugin, "revision": row["revision"], "capability": LIVE[plugin],
                 "actor_id": scope_id(row["actor_id"]), "target_sha256": row["target_sha256"],
                 "publish_authorized": False, "release_authorized": False}
