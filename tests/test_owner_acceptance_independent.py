@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 
 import pytest
@@ -174,6 +175,29 @@ def test_scheduler_receipt_import_into_same_owner_session(operator, tmp_path, mo
         assert rc == 0 and proof["run_id"] == run_key and proof["receipt_sha256"] == state["receipt_sha256"]
         assert proof["artifact_sha256"] == hashlib.sha256((session / "result.txt").read_bytes()).hexdigest()
         assert run("archive", "--confirm-artifact", proof["artifact_sha256"])[0] == 0
+        backup, restored = tmp_path / "backup", tmp_path / "restored"
+        pins = ["--project", project, "--run", run_key, "--commit", head,
+                "--artifact-sha256", proof["artifact_sha256"]]
+        archived = cli("owner-backup", "snapshot", *pins, "--state-dir", root, "--output", backup)
+        manifest = archived["manifest_sha256"]
+        verified = cli("owner-backup", "restore", *pins, "--archive", backup, "--output", restored,
+                       "--manifest-sha256", manifest)
+        assert archived["graph_sha256"] == verified["graph_sha256"] and verified["fresh_reopen_verified"]
+        restore_args = ["--archive", backup, "--manifest-sha256", manifest,
+                        "--confirm-artifact", proof["artifact_sha256"]]
+        # A complete original ledger must not be misrepresented as a restored copy.
+        assert run("verify-restored", "--restored", root, *restore_args)[0] != 0
+        rc, result = run("verify-restored", "--restored", restored, *restore_args)
+        assert rc == 0 and result["state"] == "fresh_disposable_restore_read_back"
+        assert result["staging_rehearsal_proven"] is False
+        if "MANDOR_QA_BUILT_DESK" in os.environ:
+            # Only the installed-wheel harness supplies actual compiled assets and a throwaway
+            # path. It consumes the resulting snapshot in a real browser after pytest exits.
+            rc, desk = run("canonical-desk", "--state-dir", root,
+                           "--output", os.environ["MANDOR_QA_SEALED_DESK"],
+                           "--assets", os.environ["MANDOR_QA_BUILT_DESK"])
+            assert rc == 0 and desk["state"] == "sealed_canonical_graph_read_back"
+            assert desk["browser_launched"] is False
         assert paid()[0] != 0 and len(calls) == 1
     status = run("status")[1]
     assert status["steps"]["canonical_scheduler"] == "canonical_task_run_attempt_observed_at_import"
