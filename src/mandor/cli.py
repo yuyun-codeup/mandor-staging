@@ -40,19 +40,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import claude_cli, provider_pilot, sandbox_cli
+    from mandor import codex_cli, provider_pilot, sandbox_cli
+    from mandor import claude_cli
+    from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
     from mandor.runners import owner_process
     from mandor.specify import cli as specify
 
-    owner_process.add_parser(commands)
     claude_cli.add_parser(commands)
+    owner_process.add_parser(commands)
     sandbox_cli.add_parser(commands)
     orca.add_parser(commands)
     provider_pilot.add_parser(commands)
     plugins.add_parser(commands)
+    sandbox_s3.add_parser(commands)
     specify.add_parser(commands)
+    codex_cli.add_parser(commands)
     args = parser.parse_args(argv)
 
     if args.version:
@@ -65,12 +69,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(f"mandor {installed}")
         return 0
-    if args.command == "managed-process":
-        return owner_process.run(args)
     if args.command == "claude":
         return claude_cli.run(args)
+    if args.command == "managed-process":
+        return owner_process.run(args)
     if args.command == "sandbox":
         return sandbox_cli.run(args)
+    if args.command == "storage-sandbox":
+        return sandbox_s3.run(args)
+    if args.command == "codex":
+        return codex_cli.run(args)
     if args.command == "smoke":
         return _run_smoke()
     if args.command == "orca":

@@ -1,6 +1,6 @@
 # Uji kode satu file dengan Claude Code
 
-Ini adaptor **Claude Code print mode** untuk akun API Anthropic milik operator. Berbeda dari orkestrasi GitHub Actions dan dari contoh palsu CI: `run` memulai tepat satu permintaan berbayar melalui CLI lokal saat operator memberi izin. Ia meminta **usulan unit test** untuk satu file Python yang dipilih; tidak menjalankan, menerapkan, meng-commit, atau mem-publish kode yang dihasilkan model.
+Ini adaptor **Claude Code print mode** untuk akun API Anthropic milik operator. Berbeda dari orkestrasi GitHub Actions dan dari contoh palsu CI: `run` memulai satu eksekusi CLI berbayar setelah operator memberi izin. Satu turn aplikasi bukan jaminan hanya satu request HTTP ke provider. Ia meminta **usulan unit test** untuk satu file Python yang dipilih; tidak menjalankan, menerapkan, meng-commit, atau mem-publish kode yang dihasilkan model.
 
 ## Sebelum memanggil provider
 
@@ -39,4 +39,4 @@ uv run --locked mandor claude status "${pins[@]}"
 
 Untuk wheel, ganti awalan `uv run --locked mandor` dengan `uvx --offline --from /absolute/path/to/mandor-0.1.0-py3-none-any.whl mandor`. Offline di sini hanya berarti uv tidak mengambil paket; **`claude run` tetap mengirim byte sumber ke Anthropic**.
 
-Direktori `$STATE/claude-*` berisi reservasi, hasil terikat, dan (jika sukses) `proposal.txt` privat. Periksa usulan **sebagai teks** dan bandingkan dengan source yang dipin; output model tak tepercaya dan belum tentu tes yang benar. Tidak ada test, patch, Git, publish atau merge otomatis dari jawaban tersebut. Status memeriksa digest artefak kembali. `UNKNOWN` atau exit 3 mengunci run key: jangan hapus reservasi untuk mencoba ulang; operator perlu merekonsiliasi aktivitas dan biaya di akun sebelum memutuskan percobaan baru. Bukti hanya uji sandbox operator lokal, bukan tanda tangan provider, bukti staging atau izin rilis.
+Direktori `$STATE/claude-*` berisi reservasi, hasil terikat, dan (jika sukses) `proposal.txt` privat. Periksa usulan **sebagai teks** dan bandingkan dengan source yang dipin; output model tak tepercaya dan belum tentu tes yang benar. Tidak ada test, patch, Git, publish atau merge otomatis dari jawaban tersebut. Status memeriksa digest artefak kembali. Sebelum eksekusi yang bisa ditagihkan, Mandor menyimpan reservasi di disk serta menyinkronkan direktori run dan parent; kegagalan sinkronisasi tidak memanggil provider. `UNKNOWN` atau exit 3 mengunci run key: jangan hapus reservasi untuk mencoba ulang; operator perlu merekonsiliasi aktivitas dan biaya di akun sebelum memutuskan percobaan baru. Bukti hanya uji sandbox operator lokal, bukan tanda tangan provider, bukti staging atau izin rilis.

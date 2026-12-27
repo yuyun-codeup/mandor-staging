@@ -75,3 +75,31 @@ SQLite menyimpan rencana bertipe dan hash penuh (bukan teks prompt), binding pro
 - `tests/test_specify_runtime.py`: dua gate, dua koneksi, restart, replay, kontrol peran, sumber tak dibaca saat ditolak, rekaman sebab gagal dan penolakan.
 - Workflow Actions **Specify workflow compatibility and owner fixture** menguji checkout dan `uvx --offline --from <wheel>` dari direktori kosong. Sebuah proses verifikasi development terpisah membaca fixture upstream persis dan ekspor JSON memakai `WorkflowDefinition.from_string` + `validate_workflow` dari commit upstream yang dipin. Tidak mengirim manifest pengguna ke runtime upstream, tidak mengeksekusi langkah, tidak memasang dependency upstream di wheel Mandor. Artefak Actions `mandor-specify-fixture-<run>-<attempt>` menyimpan tiga JSON agregat: pemilik/CLI dan digest wheel (`owner.json`), validasi terpin (`upstream.json`), serta SHA checkout aktual dan run/attempt (`provenance.json`).
 - Fixture vendored: [sumber dan lisensi MIT](../tests/fixtures/specify/LICENSE). SHA-256 berkas asli `dc0409237d62f267b2d496022cbafadb1fcebe2c1335127fead51dbcd5acbd84`; hash dokumen kanonik Mandor berbeda karena serialisasi JSON.
+
+## Uji sendiri: validator resmi terpasang dan bukti file per fase
+
+`mandor specify validate-upstream` bukan perintah upstream yang dibuat-buat. Mandor mengimpor dokumen sebagai data, memeriksa kapabilitas plugin, dan hanya mengirim **ekspor kanonik dengan digest tetap** dari workflow resmi terpin ke parser + validator Python milik Specify 1.5.1. Dokumen pengguna yang berbeda masih bisa di-`inspect`/di-`export` dan dicatat, tetapi tidak diberikan ke runtime upstream. Validasi ini tidak menjalankan langkah. Gunakan lingkungan terpercaya; instalasi dependency memerlukan jaringan sekali dan terpisah dari pemeriksaan:
+
+~~~sh
+wheel=/absolute/path/to/mandor-0.1.0-py3-none-any.whl
+spec='specify-cli @ git+https://github.com/github/spec-kit.git@76b80b5f439b7413978c2b28c752a09f92918b3e'
+uvx --from "$wheel" --with "$spec" mandor specify validate-upstream \
+  --registry "$pilot/plugins.sqlite" --project demo < workflow.yml
+~~~
+
+Gunakan fixture resmi pada pin di atas atau ekspor kanonik dari fixture itu. Registry plugin `specify` harus sudah di-install dan di-enable seperti contoh sebelumnya. Distribusi tanpa pin VCS, versi berbeda, atau pemasangan rusak ditolak; tidak ada fallback ke demo.
+
+`checkpoint` mencatat **file kerja nyata yang sudah dibuat operator**, bukan menjalankan fase ataupun menyetujui gate. Gunakan satu direktori baru mode 0700 per proyek/run, dengan parent tepercaya; jangan masukkan secret, laporan internal, atau direktori yang bisa dimodifikasi pihak lain. Contoh dari checkout, dengan variabel `pilot` ke direktori privat, workflow yang sudah diperiksa, dan file spesifikasi lokal yang benar-benar ingin dicatat:
+
+~~~sh
+mkdir -m 700 "$pilot/receipts"
+uv run --locked mandor specify checkpoint --registry "$pilot/plugins.sqlite" \
+  --project demo --run owner-run --ledger "$pilot/receipts" --step specify \
+  --artifact "$pilot/spec.md" < workflow.yml
+uv run --locked mandor specify checkpoints --registry "$pilot/plugins.sqlite" \
+  --project demo --run owner-run --ledger "$pilot/receipts" < workflow.yml
+~~~
+
+Lanjutkan ke `plan`, `tasks` dan `implement` dengan file hasil yang sesuai setelah pekerjaan dilakukan operator. `next_phase` hanya fase yang belum memiliki tanda terima, **bukan izin melewati human gate**. Setiap tanda terima dipin ke proyek, run, fingerprint workflow, revisi plugin, id fase, ukuran dan SHA-256; tidak menyimpan isi atau path file. Mengulang `checkpoint` dengan bytes yang sama memeriksa kecocokan tanpa menimpa apa pun; file berubah, urutan salah, plugin dinonaktifkan, binding berubah atau proyek lain ditolak. Mulai run/ledger baru bila revisi yang diperiksa berubah. Pembacaan `checkpoints` menampilkan catatan lokal, bukan autentikasi siapa pembuat file atau bukti status di staging.
+
+Untuk Orca, gunakan [panduan pembacaan desktop asli dan snapshot](integrations/orca.md). `orca status --allow-local-read` hanya memeriksa status/registrasi pada desktop uji yang **sudah hidup**; daftar worktree berasal dari rekaman operator, bukan akses desktop langsung. Tidak perlu memulai sesi Orca untuk memvalidasi workflow Specify.

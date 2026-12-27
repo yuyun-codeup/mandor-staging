@@ -3,9 +3,9 @@
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -50,16 +50,26 @@ def sandbox(tmp_path, monkeypatch):
         (claude_cli.platform.system(), claude_cli.platform.machine()): (len(raw), hashlib.sha256(raw).hexdigest())
     })
     source = b"def twice(x): return x + x\n"
-    monkeypatch.setitem(sys.modules, "mandor.codex_source", SimpleNamespace(git_blob=lambda *_: source))
+    repo = tmp_path / "sandbox-checkout"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "maths.py").write_bytes(source)
+    subprocess.run(["git", "-C", str(repo), "add", "maths.py"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=QA", "-c",
+                    "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit",
+                    "-qm", "reviewed source fixture"], check=True)
+    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]).decode().strip()
+    # A dirty checkout must never substitute working-tree bytes for the reviewed Git blob.
+    (repo / "maths.py").write_text("do not transmit these different working-tree bytes\n")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-owner-test-only-fake")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("TEST_UPSTREAM_SECRET", "do-not-copy")
     state = tmp_path / "private"
     state.mkdir(mode=0o700)
     pins = ["--project", "project-a", "--run-key", "run-a", "--file", "maths.py",
-            "--head", "a"*40, "--source-sha256", hashlib.sha256(source).hexdigest(),
+            "--head", head, "--source-sha256", hashlib.sha256(source).hexdigest(),
             "--state-dir", str(state)]
-    common = ["--binary", str(executable), "--repo", str(tmp_path), *pins]
+    common = ["--binary", str(executable), "--repo", str(repo), *pins]
     flags = ["--allow-provider", "--share-file", "--accept-estimated-cost"]
     return executable, state, pins, common, flags
 
@@ -165,3 +175,13 @@ def test_reservation_directory_sync_fails_before_any_paid_call(sandbox, monkeypa
     assert len(synced) == fail_on
     assert (next(state.iterdir()) / "reservation.json").exists()
     assert cli.main(["claude", "run", *common, *flags]) == 3
+
+
+def test_wrong_commit_or_source_digest_cannot_reach_provider(sandbox, capsys):
+    _, state, _, common, flags = sandbox
+    for label, bad in (("--head", "1" * 40), ("--source-sha256", "1" * 64)):
+        wrong = common.copy()
+        wrong[wrong.index(label) + 1] = bad
+        assert cli.main(["claude", "run", *wrong, *flags]) == 1
+        assert not list(state.iterdir())
+        assert "working-tree bytes" not in capsys.readouterr().err
