@@ -155,3 +155,49 @@ def test_provider_response_model_binding(observed):
     else:
         with pytest.raises(ReviewError, match="provider_model_mismatch"):
             codex_runtime.verify_stream(raw, "gpt-5.4")
+
+
+@pytest.mark.parametrize("kind", ["host", "credential_marker"])
+def test_sensitive_review_is_never_persisted_or_retried(config, monkeypatch, kind, tmp_path, capsys):
+    key = "dummy-test-sentinel-not-a-credential"
+    secret = key if kind == "host" else "ghp_" + "x" * 20
+    monkeypatch.setenv("MANDOR_CODEX_API_KEY", key)
+    content, _ = codex_cli._plan(config)
+    calls = []
+
+    def execute(archive, prompt, model, one):
+        one({}, model, 100)
+        return "Untrusted answer " + secret
+
+    def controlled(*_args):
+        calls.append(1)
+        return b"controlled"
+
+    with pytest.raises(ReviewError, match="^sensitive_provider_output$"):
+        codex_cli._live(config, content, execute=execute, request=controlled)
+    report = codex_cli._live(config, content, execute=execute, request=controlled)
+    assert calls == [1] and report["state"] == "unknown" and report["artifact_sha256"] is None
+    config.output = tmp_path / "review.txt"
+    with pytest.raises(ReviewError, match="review_not_available"):
+        codex_cli._emit_receipt(config)
+    assert not config.output.exists()
+    assert secret.encode() not in (config.state_dir / "codex.sqlite").read_bytes()
+    assert secret not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("case", ["encoded_nested_field", "split_deltas", "other_authorization_field"])
+def test_sensitive_wire_data_is_denied_before_isolated_cli(case):
+    from mandor.codex_redaction import check_provider_frames
+
+    key = "dummy-test-sentinel-not-a-credential"
+    if case == "encoded_nested_field":
+        raw = b'data: {"extra":{"value":"' + b"".join(
+            (chr(92) + f"u{ord(ch):04x}").encode() for ch in key
+        ) + b'"}}\n\n'
+    elif case == "split_deltas":
+        raw = b"".join(b"data: " + json.dumps({"delta": part}).encode() + b"\n\n"
+                       for part in (key[:10], key[10:]))
+    else:
+        raw = b'data: {"response":{"extra":"Bearer aaaaaaaaabbbbbbbbb"}}\n\n'
+    with pytest.raises(ReviewError, match="^sensitive_provider_output$"):
+        check_provider_frames(raw, key)

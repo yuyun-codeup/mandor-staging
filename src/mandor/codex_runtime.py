@@ -19,6 +19,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from mandor.codex_redaction import check_provider_frames
 from mandor.codex_source import ReviewError
 
 VERSION = "0.180.0"
@@ -184,7 +185,9 @@ def request_openai(native: dict, model: str, api_key: str, deadline: float) -> b
                 sock.settimeout(max(0.1, deadline - time.monotonic()))
             chunk = response.read1(min(65536, _MAX_SSE - len(data) + 1))
             if not chunk:
-                return bytes(data)
+                raw = bytes(data)
+                check_provider_frames(raw, token)
+                return raw
             data.extend(chunk)
         raise ReviewError("provider_output_limit")
     finally:

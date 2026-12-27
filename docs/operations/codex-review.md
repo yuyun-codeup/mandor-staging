@@ -101,3 +101,5 @@ bukan membatalkan tagihan server secara terjamin. Key baru berarti upaya berbaya
 baru. Keberhasilan berstatus `review_pending`, menyimpan digest artefak dan
 selalu menahan publish/rilis. Simpan bukti internal; jangan unggah review atau
 data provider ke issue publik.
+
+Output provider yang memantulkan kunci sesi atau pola kredensial umum ditolak sebelum diteruskan ke CLI terisolasi atau disimpan sebagai artefak. Jika prompt sudah terkirim, status tetap `unknown`, tanpa pengiriman ulang otomatis atau review yang bisa diekspor. Pemeriksaan pola ini bukan jaminan mendeteksi semua informasi rahasia; pilih hanya bahan yang aman dibagikan.
