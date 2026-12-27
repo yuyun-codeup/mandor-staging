@@ -41,7 +41,7 @@ def _path(value: str) -> str:
     if not (
         2 <= len(parts) <= 8 and parts[0] in {"src", "tests", "docs"}
         and all(_PART.fullmatch(x) for x in parts[:-1]) and _FILE.fullmatch(parts[-1])
-        and not any(re.search(r"(secret|credential|password|private.?key|token)", x, re.I)
+        and not any(re.search(r"(secret|credential|password|private.?key|token)", x, re.IGNORECASE)
                     for x in parts)
     ):
         raise ValueError("only an explicitly reviewed source or documentation file is supported")
