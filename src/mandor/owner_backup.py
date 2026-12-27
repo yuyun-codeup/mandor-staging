@@ -45,6 +45,13 @@ def _db(root):
     if (path.lstat().st_nlink != 1 or not 0 < path.lstat().st_size <= _MAX_DB
             or any(os.path.lexists(root / (_DB + s)) for s in ("-wal", "-shm", "-journal"))):
         raise ValueError("closed private database required")
+    # Do not open a foreign or closed WAL file with SQLite: even a read-only
+    # connection to a WAL-format file may create -wal/-shm in the source directory.
+    with path.open("rb") as src:
+        header = src.read(100)
+    if (len(header) != 100 or header[:16] != b"SQLite format 3" + bytes(1)
+            or header[18:20] != bytes((1, 1)) or int.from_bytes(header[68:72], "big") != tasks._APP):
+        raise ValueError("closed canonical owner database required")
     return path
 
 

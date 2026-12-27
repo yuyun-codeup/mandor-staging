@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 import re
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -108,7 +109,7 @@ def _store(root: Path, *, create=False, write=False):
                 c.execute("""CREATE TABLE owner_task_intents(
                     project TEXT NOT NULL, run TEXT PRIMARY KEY,
                     selection TEXT NOT NULL, bound_hash TEXT NOT NULL,
-                    native_receipt TEXT, receipt_sha TEXT, artifact_sha TEXT,
+                    native_receipt TEXT, receipt_sha TEXT, artifact_sha TEXT, native_slot TEXT,
                     FOREIGN KEY(project,run) REFERENCES runs(project_id,run_id)
                 )""")
             _sync(root)
@@ -293,6 +294,15 @@ def claim(store: SQLiteStore, s: Selection, *, now, ttl=timedelta(minutes=8)) ->
         raise OwnerError("invalid_lease_window")
     with store.transaction(immediate=True) as c:
         _bound(c, s)
+        if (
+            c.execute(
+                "UPDATE owner_task_intents SET native_slot=? WHERE project=? AND run=? "
+                "AND native_slot IS NULL",
+                (secrets.token_hex(16), s.project, s.run),
+            ).rowcount
+            != 1
+        ):
+            raise OwnerError("attempt_already_reserved")
         _move(c, "attempts", s, attempt, "pending", "dispatching")
         _move(c, "tasks", s, task, "ready", "claimed", "running")
         _move(c, "steps", s, step, "ready", "running")

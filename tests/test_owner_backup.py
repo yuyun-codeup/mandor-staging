@@ -65,7 +65,7 @@ def test_real_snapshot_restore_and_readonly_cli_fresh_process(finished, capsys):
 
 @pytest.mark.parametrize("damage", ["project", "run", "commit", "artifact", "missing-cas", "wrong-cas",
                                      "neighbor", "extra-table", "extra-config", "broken-audit",
-                                     "overlap", "existing", "symlink", "wrong-db"])
+                                     "overlap", "existing", "symlink", "wrong-db", "wal-header"])
 def test_invalid_source_or_target_does_not_publish(finished, damage, capsys):
     root, base, common, state, calls = finished
     target = base / "bad"
@@ -102,6 +102,11 @@ def test_invalid_source_or_target_does_not_publish(finished, damage, capsys):
         link = base / "link"
         link.symlink_to(root, target_is_directory=True)
         root = link
+    if damage == "wal-header":
+        with sqlite3.connect(db) as item:
+            assert item.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        item.close()
+        assert not db.with_name("owner.sqlite-shm").exists()
     if damage == "wrong-db":
         unregistered = base / "foreign"
         unregistered.mkdir(mode=0o700)

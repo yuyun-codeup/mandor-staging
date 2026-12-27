@@ -130,4 +130,6 @@ provider, bukan hasil observasi status penagihan atau klaim bahwa model hidup.
 Buat run dan binding terpisah per pilihan. Ketiga flags izin tetap wajib
 setiap operasi `execute`; tidak ada persetujuan yang tersimpan untuk tugas berikutnya.
 
+Setiap attempt memakai direktori native 0700 baru dengan nama acak yang baru dicatat saat klaim. Admission plugin terdahulu untuk run key itu ditolak sebelum pengiriman; hasil dari eksekusi langsung sebelumnya tidak dihitung sebagai eksekusi kanonis baru. Reconcile membaca slot native yang sama tanpa menjalankan adapter lagi.
+
 Untuk satu hasil canonical yang sudah tertahan di gate review, ikuti [backup/restore operator terikat](owner-backup.md). Arsip lokal bukan izin menjalankan provider atau bukti rilis.
