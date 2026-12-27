@@ -194,8 +194,9 @@ def registry(args, pins):
     """Read one admission. Never install/enable/dispatch or infer vendor completion from it."""
     root = args.session
     checked, _ = result(root, pins)
-    vendor = pins["provider"]
-    plugin = {"codex": "codex-cli", "claude": "claude-code", "grok": "grok"}[vendor]
+    from .canonical import PLUGINS
+
+    plugin, capability = PLUGINS[pins["provider"]]
     p = pins["target"]["project_id"]
     record = invoke(
         [
@@ -214,6 +215,7 @@ def registry(args, pins):
         record.get("source") == "local_plugin_admission"
         and record.get("project_id") == p
         and record.get("plugin_id") == plugin
+        and record.get("capability") == capability
         and record.get("run_key") == run_key(pins)
         and type(record.get("revision")) is int
         and record["revision"] > 0
@@ -221,6 +223,14 @@ def registry(args, pins):
         and record.get("release_authorized") is False,
         "foreign_plugin_admission",
     )
+    if (root / "canonical.json").exists():
+        task = read_json(root / "canonical.json")
+        need(
+            task["plugin_revision"] == record["revision"]
+            and task["receipt_sha256"] == digest(read_json(root / "coding.json"))
+            and task["run_id"] == run_key(pins),
+            "admission_revision_differs_from_task",
+        )
     binding = record.get("receipt_scope_sha256")
     state = "registry_admission_only_not_execution_evidence"
     if binding is not None:
@@ -235,6 +245,8 @@ def registry(args, pins):
         "state": state,
         "selection_sha256": digest(pins),
         "plugin_id": plugin,
+        "capability": capability,
+        "receipt_scope_sha256": binding,
         "revision": record["revision"],
         "native_artifact_sha256": checked["artifact_sha256"],
         "receipt_sha256": digest(read_json(root / "coding.json")),

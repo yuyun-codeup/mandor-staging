@@ -9,14 +9,19 @@ on:
       - 'src/mandor/codex*.py'
       - 'src/mandor/claude*.py'
       - 'src/mandor/sandbox*.py'
+      - 'tests/test_owner_test*.py'
+      - 'src/mandor/owner_backup*.py'
       - 'src/mandor/owner_task*.py'
-      - 'tests/test_owner_test_journey.py'
+      - 'src/mandor/plugins/**'
       - '.github/workflows/owner-journey.yml'
   push:
     branches: [main]
     paths:
       - 'src/mandor/owner_test/**'
-      - 'tests/test_owner_test_journey.py'
+      - 'tests/test_owner_test*.py'
+      - 'src/mandor/owner_backup*.py'
+      - 'src/mandor/owner_task*.py'
+      - 'src/mandor/plugins/**'
       - '.github/workflows/owner-journey.yml'
 
 permissions:
@@ -39,7 +44,7 @@ jobs:
         run: |
           uv sync --locked --python 3.11
           uv run --locked mandor owner-test doctor
-          uv run --locked python -m pytest tests/test_owner_test_journey.py
+          uv run --locked python -m pytest tests/test_owner_test_journey.py tests/test_owner_test_canonical_join.py
       - name: Build the checkout wheel and repeat outside the repository
         run: |
           uv build --no-sources --wheel --out-dir "$RUNNER_TEMP/wheels"
@@ -52,4 +57,4 @@ jobs:
           unset PYTHONPATH
           "$p" -c 'import mandor, sys; from pathlib import Path; assert Path(mandor.__file__).is_relative_to(sys.prefix)'
           "$RUNNER_TEMP/clean/bin/mandor" owner-test doctor
-          "$p" -m pytest "$GITHUB_WORKSPACE/tests/test_owner_test_journey.py"
+          "$p" -m pytest "$GITHUB_WORKSPACE/tests/test_owner_test_journey.py" "$GITHUB_WORKSPACE/tests/test_owner_test_canonical_join.py"

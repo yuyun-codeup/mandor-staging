@@ -52,7 +52,49 @@ M=(uv run --locked mandor owner-test)
 
 Setelah sukses, lihat `$SESSION/result.txt` dengan viewer teks tanpa eksekusi, lalu cocokkan `artifact_sha256` pada `status`. Jangan menjalankan output atau memperlakukannya sebagai perintah. Jika terminal terputus: `recover-code --session "$SESSION"` hanya membaca state privat yang sudah ada. Status ambigu/timeout berarti **jangan kirim ulang** sampai Anda menilai catatan provider/billing; jangan ganti run key untuk memaksa retry.
 
-**Alternatif: scheduler Mandor.** Pilih `--execution-mode canonical` pada `init` sebagai pengganti `direct`; pilihan ini dipin untuk seluruh sesi. Mandor menolak perintah jalur lain di session yang sama. Eksekusi manual di luar sesi atau state baru tidak bisa ia cegah. Jangan menjalankan `code` **dan** scheduler untuk permintaan berbayar yang sama. Bila komponen canonical owner-task tersedia, pakai run key dari `status`, project, model, SHA dan digest yang sama. Jalankan lewat owner-task dengan persetujuan native yang diminta. Kemudian `owner-test import-canonical --session "$SESSION" --state-dir "$PRIVATE_TASK_STATE"` hanya membaca task/run/attempt dan byte artefak dari state itu; tidak mengirim permintaan baru. Jika modul/hasil belum tersedia, langkah gagal tertutup. Receipt CLI biasa tidak menandai scheduler pernah jalan.
+**Untuk uji lengkap dengan antrean dan dashboard, pilih jalur kanonis.** Pada `init` di atas ganti `--execution-mode direct` dengan `--execution-mode canonical`, dan pilih **satu** provider. Jangan juga menjalankan perintah `code`: hasilnya bukan task scheduler dan bisa menimbulkan tagihan kedua. Pilihan mode tidak bisa diubah di sesi yang sama. Bila hanya ingin menguji seluruh jalur aplikasi, satu provider cukup; uji provider lain hanya bila Anda sengaja membuat sesi dan anggaran terpisah. Mandor tidak bisa mencegah perintah manual di luar sesi.
+
+1. Siapkan sandbox privat: direktori state baru 0700, path registry, file account baru di luar repo. Dari `status` salin `coding_run_key` sebagai `RUN`. Project harus sama dengan `source-target.json`. Codex memakai `PLUGIN=codex-cli` dan arsip Codex resmi yang dipin; Claude memakai `PLUGIN=claude-code`, model `haiku` dan binary Claude resmi yang dipin; Grok memakai `PLUGIN=grok`, model teks xAI yang didukung akun Anda, tanpa binary. Pilih akun/kredensial sandbox dengan batas biaya sendiri. Lihat [kebutuhan setiap adapter dan pengikatan akun lokal](../integrations/canonical-owner-task.md).
+2. Pasang, aktifkan dan pin plugin. Contoh ini untuk registry baru. Jika registry sudah berisi plugin, baca status/revisi aktual, jangan memasang ulang. Masukkan credential melalui secret manager lokal sesuai adapter, **jangan** sebagai argumen atau di chat.
+
+~~~bash
+N=(uv run --locked mandor)
+"${N[@]}" plugins --db "$REGISTRY" --project "$PROJECT" install "$PLUGIN" --ref mode_ref=policy://operator/consent
+"${N[@]}" plugins --db "$REGISTRY" --project "$PROJECT" enable "$PLUGIN" --expected 1
+"${N[@]}" plugins --db "$REGISTRY" --project "$PROJECT" pin "$PLUGIN" --run "$RUN"
+# Gunakan revisi pin aktual dari langkah tadi, bukan berasumsi REVISION=2.
+"${N[@]}" owner-task bind-credential --project "$PROJECT" --provider "$PROVIDER" --account-file "$ACCOUNT"
+"${M[@]}" canonical-enqueue --session "$SESSION" --registry "$REGISTRY" --plugin-revision "$REVISION" \
+  --account-file "$ACCOUNT" --state-dir "$STATE"
+"${M[@]}" status --session "$SESSION"
+~~~
+
+3. Setelah membaca byte sumber, verifikasi issuer/repo/akun, model, dan biaya. Hanya langkah berikut yang boleh meminta provider. Untuk Codex/Claude tentukan `TOOL=(--tool "$PINNED_TOOL")`; untuk Grok gunakan array kosong `TOOL=()`. Mandor memeriksa hash/ukuran arsip atau binary yang dipin sebelum reservasi; Docker dan image terpin untuk Codex tetap perlu disiapkan di mesin operator. Salah revisi/credential lokal atau file tool dapat dikoreksi sebelum ada panggilan. Tiga pilihan menggunakan pin proyek, file dan SHA sesi; **tidak** melakukan tiga panggilan sekaligus.
+
+~~~bash
+"${M[@]}" canonical-execute --session "$SESSION" "${TOOL[@]}" --confirm-sha256 "$SHA" \
+  --allow-github-read --allow-provider --share-file --accept-cost
+"${M[@]}" status --session "$SESSION"
+"${M[@]}" registry --session "$SESSION" --registry "$REGISTRY"
+~~~
+
+`pending` berarti belum diselesaikan; `succeeded` + gate `waiting` berarti ada byte untuk ditinjau, **bukan persetujuan**. `registry_admission_bound_to_native_receipt` bermakna identitas provider, kapabilitas, scope SHA, dan revisi cocok, bukan bukti terpisah dari vendor. Jika tidak pasti, gunakan `canonical-reconcile --session "$SESSION"` (hanya observasi/pemulihan) dan periksa histori akun. Jangan mengganti direktori state/registry atau membayar ulang untuk mendapatkan status. Impor hasil dari state lama dan pembuatan antrean baru adalah pilihan yang saling meniadakan: asal state disegel sebelum byte pertama disalin, bahkan bila proses terputus. Ulangi impor dengan **direktori asli yang sama**; jangan membuat antrean/registry kedua untuk mendapatkan hasil yang sudah ada. Untuk hasil task yang telah dijalankan dengan `owner-task` asli, `import-canonical --session "$SESSION" --state-dir "$STATE"` membaca task, run, attempt, receipt dan byte tanpa permintaan baru.
+
+4. Untuk melihat **task tersebut** alih-alih sampel, siapkan aset ReUI yang sesuai dengan versi Mandor. `canonical-desk` membuat satu snapshot baru di direktori privat di luar state dan menguji pembacaan proyeksi. Jalankan argv loopback yang dicetak, lalu buka URL sesi lokal yang dicetak launcher. Jangan meneruskan URL token. Ini tidak meluncurkan browser sendiri.
+
+~~~bash
+"${M[@]}" canonical-desk --session "$SESSION" --state-dir "$STATE" \
+  --output "$PRIVATE_DESK/frozen.sqlite" --assets "$ASSETS"
+~~~
+
+5. Untuk menguji backup dan pemulihan byte tanpa menimpa sumber, lakukan [snapshot lalu restore](../integrations/owner-backup.md), masing-masing ke direktori baru. Salin manifest SHA dari snapshot, dan artifact SHA dari status task. Verifikasi di wizard:
+
+~~~bash
+"${M[@]}" verify-restored --session "$SESSION" --archive "$BACKUP" --restored "$RESTORED" \
+  --manifest-sha256 "$MANIFEST_SHA256" --confirm-artifact "$ARTIFACT_SHA256"
+~~~
+
+`fresh_disposable_restore_read_back` hanya setelah arsip, tree hasil restore, graph dan artefak native yang dibaca ulang cocok. DB asli atau salinan marker saja tidak membuktikan restore. Ini bukan rehearsal operasional staging. Lanjutkan langkah 3–4 di bawah untuk CAS, candidate, draft dan review dari artefak yang sama.
 
 ## 3. Verifikasi artefak dan siapkan kandidat (manual)
 
