@@ -13,7 +13,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from mandor.codex_redaction import check_private_text
+from mandor.provider_redaction import check_private_text
 from mandor.codex_runtime import VERSION, container_review, native_asset, request_openai
 from mandor.codex_source import ReviewError, git_blob
 

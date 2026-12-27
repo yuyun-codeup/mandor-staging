@@ -8,7 +8,7 @@ import re
 from mandor.codex_source import ReviewError
 
 _MARKERS = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[\w.-]{8,}"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-|xai-|gh[pousr]_|github_pat_|xox[baprs]-)[\w.-]{8,}"
     r"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bBearer[ \t]+[A-Za-z0-9._~+/=-]{8,}"
     r"|(?:password|api[_-]?key|access[_-]?token|client[_-]?secret)[\"']?\s*[:=]\s*[\"'][^\"'\s]{6,}",
     re.IGNORECASE,
