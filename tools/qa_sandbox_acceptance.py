@@ -117,6 +117,10 @@ def main():
 
     if args.wheel:
         assert Path(mandor.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+    from mandor.dashboard.model import Denied
+    from mandor.dashboard.pilot import SandboxDesk
+    from mandor.project_access import Role
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         cfg = root / "config.json"
@@ -140,6 +144,20 @@ def main():
                     continue
                 assert rc == 0 and stat.S_IMODE(dst.stat().st_mode) == 0o600
                 assert json.loads(dst.read_text()) == EXPECTED
+                desk = SandboxDesk.load(cfg, dst, "preview-local", Role.AUDITOR, RUN, 1)
+                view = desk.overview()
+                assert view["mode"] == "sandbox_observation" and view["state"] == "succeeded"
+                assert view["publish_authorized"] is False and view["release_authorized"] is False
+                for project, role, run in [
+                    ("foreign-project", Role.AUDITOR, RUN),
+                    ("preview-local", Role.WORKER, RUN),
+                    ("preview-local", Role.AUDITOR, RUN + 1),
+                ]:
+                    try:
+                        SandboxDesk.load(cfg, dst, project, role, run, 1).overview()
+                    except Denied:
+                        continue
+                    raise AssertionError("desk accepted unbound identity")
     print("Installed CLI: offline controls, bound HTTPS reads, foreign repo and changed attempt verified.")
 
 
