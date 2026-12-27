@@ -12,6 +12,12 @@ from mandor import cli
 from mandor.sandbox_config import CONFIG, read_json, validate_config, validate_observation
 
 
+class _BackendError(Exception):
+    def __init__(self, code):
+        super().__init__("private transport diagnostic")
+        self.code = code
+
+
 def _config(path):
     value = {"schema": CONFIG, "project_id": "sandbox-local", "owner": "sample-org",
              "repo": "demo", "repository_id": 12, "head_sha": "a" * 40,
@@ -92,8 +98,8 @@ def test_cli_writes_bounded_report_from_matched_observation(
             "publish_authorized": False, "private_data": "not-in-output",
         })
 
-    monkeypatch.setitem(sys.modules, "mandor.sandbox_github", SimpleNamespace(SandboxGitHub=client))
-    monkeypatch.setitem(sys.modules, "mandor.sandbox_actions", SimpleNamespace(observe_run=observe))
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_github", SimpleNamespace(SandboxGitHub=client, SandboxGitHubError=_BackendError))
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_actions", SimpleNamespace(observe_run=observe, ObservationError=_BackendError))
     assert _observe(config, evidence, "--allow-network") == code
     assert calls == [("sample-org", "demo", 12, "a" * 40)]
     report = validate_observation(read_json(evidence))
@@ -116,8 +122,8 @@ def test_provider_error_does_not_expose_raw_message_or_fake_success(tmp_path, mo
     def client(*args):
         raise RuntimeError("sensitive-private-credential-marker")
 
-    monkeypatch.setitem(sys.modules, "mandor.sandbox_github", SimpleNamespace(SandboxGitHub=client))
-    monkeypatch.setitem(sys.modules, "mandor.sandbox_actions", SimpleNamespace(observe_run=None))
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_github", SimpleNamespace(SandboxGitHub=client, SandboxGitHubError=_BackendError))
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_actions", SimpleNamespace(observe_run=None, ObservationError=_BackendError))
     assert _observe(config, evidence, "--allow-network") == 1
     observed = capsys.readouterr()
     assert not observed.out and "sensitive-private" not in observed.err
@@ -131,3 +137,22 @@ def test_destination_symlink_is_not_followed(tmp_path):
     config.symlink_to(target)
     assert cli.main(["sandbox", "init", "--config", str(config)]) == 1
     assert target.read_text() == "keep" and config.is_symlink()
+
+@pytest.mark.parametrize(("code", "expected"), [
+    ("access_denied", "access_denied"), ("run_identity_mismatch", "run_identity_mismatch"),
+    ("rate_limited", "rate_limited"), ("private-marker", "provider_error"),
+])
+def test_only_validated_backend_codes_reach_user(tmp_path, monkeypatch, capsys, code, expected):
+    config, evidence = (tmp_path / s for s in ("config", "evidence"))
+    _config(config)
+
+    def client(*args):
+        raise _BackendError(code)
+
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_github",
+                        SimpleNamespace(SandboxGitHub=client, SandboxGitHubError=_BackendError))
+    monkeypatch.setitem(sys.modules, "mandor.sandbox_actions",
+                        SimpleNamespace(observe_run=None, ObservationError=_BackendError))
+    assert _observe(config, evidence, "--allow-network") == 1
+    assert capsys.readouterr().err == f"mandor: sandbox read denied: {expected}\n"
+    assert not evidence.exists()

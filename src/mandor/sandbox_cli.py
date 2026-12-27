@@ -40,16 +40,36 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
                                  help="opt in to read-only requests to api.github.com")
 
 
+class _ProviderDenied(Exception):
+    """Only application-owned enumerated codes may cross the CLI boundary."""
+
+
+_PROVIDER_CODES = frozenset({
+    "response_encoding", "transport_timeout", "response_too_large", "invalid_target",
+    "invalid_installation_token", "request_limit", "transport_error", "access_denied",
+    "not_found", "rate_limited", "redirect_denied", "provider_error", "invalid_response",
+    "repository_mismatch", "commit_mismatch", "unverified_run", "unverified_attempt",
+    "incomplete_jobs", "unexpected_job_count", "job_evidence_mismatch",
+    "step_evidence_mismatch", "run_identity_mismatch", "run_changed",
+})
+
+
 def _observe(config: dict[str, Any], run_id: int, attempt: int) -> dict[str, Any]:
     # Lazy import: offline operations never construct a provider or load credentials.
-    from mandor.sandbox_actions import observe_run
-    from mandor.sandbox_github import SandboxGitHub
+    from mandor.sandbox_actions import ObservationError, observe_run
+    from mandor.sandbox_github import SandboxGitHub, SandboxGitHubError
 
-    client = SandboxGitHub(config["owner"], config["repo"], config["repository_id"],
-                           config["head_sha"])
-    observation = observe_run(client, repository_id=config["repository_id"],
-                              head_sha=config["head_sha"], branch=config["branch"],
-                              workflow_id=config["workflow_id"], run_id=run_id, attempt=attempt)
+    try:
+        client = SandboxGitHub(config["owner"], config["repo"], config["repository_id"],
+                               config["head_sha"])
+        observation = observe_run(client, repository_id=config["repository_id"],
+                                  head_sha=config["head_sha"], branch=config["branch"],
+                                  workflow_id=config["workflow_id"], run_id=run_id, attempt=attempt)
+    except (SandboxGitHubError, ObservationError) as exc:
+        code = exc.code
+        raise _ProviderDenied(
+            code if type(code) is str and code in _PROVIDER_CODES else "provider_error"
+        ) from None
     result = observation.as_dict()
     # Do not serialize raw provider responses or trust unexpected identity/authority fields.
     expected = {
@@ -93,6 +113,8 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps({"state": report["state"], "reason": report["reason"],
                           "evidence_written": True, "release_authorized": False}, sort_keys=True))
         return {"succeeded": 0, "failed": 1}.get(report["state"], 3)
+    except _ProviderDenied as exc:
+        print(f"mandor: sandbox read denied: {exc}", file=sys.stderr)
     except FileExistsError:
         print("mandor: destination exists; choose a new file", file=sys.stderr)
     except (OSError, ValueError, RecursionError):
