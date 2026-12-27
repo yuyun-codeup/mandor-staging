@@ -14,6 +14,8 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from mandor.provider_effect import check_owner_fence
+
 HOST = "api.x.ai"
 ROUTE = "/v1/responses"
 LIMIT = 65536
@@ -340,6 +342,7 @@ def execute(args) -> tuple[dict, int]:
             started = True
             try:
                 with _deadline():
+                    check_owner_fence(args)
                     data = _request(model, source, token)
                 _write(fd, "review.txt", data)
                 receipt = {

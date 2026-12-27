@@ -211,7 +211,7 @@ def test_credential_echo_is_not_persisted(sandbox,monkeypatch,capsys,marker):
 
 
 def test_pinned_claude_plugin_creates_one_proposal_and_reopens(sandbox, capsys):
-    exe, state, pins, common, flags = sandbox
+    exe, state, _, common, flags = sandbox
     fields = dict(zip(common[::2], common[1::2], strict=True))
     prefix = ["plugins", "--db", str(state / "plugins.db"), "--project", fields["--project"]]
 

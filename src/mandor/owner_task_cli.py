@@ -284,8 +284,14 @@ def _dispatch(args):
             try:
                 native.state_dir = _native_dir(args.state_dir, s, create=True)
                 _validate_pin(reg, who, s)
-                with store.transaction() as c:
-                    tasks._fence(c, s, old["attempt_id"], fence, tasks._now())
+
+                def before_provider_effect():
+                    _validate_pin(reg, who, s)
+                    with store.transaction() as c:
+                        tasks._fence(c, s, old["attempt_id"], fence, tasks._now())
+
+                before_provider_effect()
+                native._check_owner_fence = before_provider_effect
                 result = invoke_pinned(
                     reg,
                     who,

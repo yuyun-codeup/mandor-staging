@@ -131,3 +131,5 @@ Buat run dan binding terpisah per pilihan. Ketiga flags izin tetap wajib
 setiap operasi `execute`; tidak ada persetujuan yang tersimpan untuk tugas berikutnya.
 
 Setiap attempt memakai direktori native 0700 baru dengan nama acak yang baru dicatat saat klaim. Admission plugin terdahulu untuk run key itu ditolak sebelum pengiriman; hasil dari eksekusi langsung sebelumnya tidak dihitung sebagai eksekusi kanonis baru. Reconcile membaca slot native yang sama tanpa menjalankan adapter lagi.
+
+Fencing diperiksa kembali tepat sebelum mediator Codex mengirim request, sebelum Grok memanggil endpoint, atau sebelum Claude memulai proses CLI berbayar. Jika lease atau revisi plugin habis selama preflight, Mandor menahan pengiriman itu. Setelah request atau proses resmi sudah diserahkan, biaya dan hasil akhir tidak dapat dibatalkan oleh SQLite; gunakan status/reconcile tanpa retry otomatis.

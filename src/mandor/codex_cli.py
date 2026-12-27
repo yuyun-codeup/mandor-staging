@@ -15,6 +15,7 @@ from pathlib import Path
 
 from mandor.codex_runtime import VERSION, container_review, native_asset, request_openai
 from mandor.codex_source import ReviewError, git_blob
+from mandor.provider_effect import check_owner_fence
 from mandor.provider_redaction import check_private_text
 
 _SCOPE = re.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -149,6 +150,7 @@ def _live(args, content, *, execute=container_review, request=request_openai):
             nonlocal sent
             if sent:
                 raise ReviewError("second_request_denied")
+            check_owner_fence(args)
             sent = True
             return request(native, model, token, deadline)
 

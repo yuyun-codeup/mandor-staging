@@ -18,6 +18,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+from mandor.provider_effect import check_owner_fence
 from mandor.sandbox_config import read_json, write_new_json
 
 VERSION = "2.1.358"
@@ -292,6 +293,7 @@ def _execute(args) -> tuple[dict, int]:
         _sync_directory(path.parent)
         env["ANTHROPIC_API_KEY"] = key
         try:
+            check_owner_fence(args)
             raw = _call(binary, _FLAGS, work, env, _PROMPT + data, seconds=90, limit=131072)
             payload = _proposal(raw, key)
             fd = os.open(path / "proposal.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
