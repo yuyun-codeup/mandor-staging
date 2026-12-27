@@ -198,3 +198,28 @@ def test_store_never_migrates_foreign_database(tmp_path):
     with pytest.raises(ValueError, match="foreign store"), open_store(directory):
         pytest.fail("unexpected open")
     assert db.read_bytes() == b""
+
+
+def test_foreign_wal_header_and_orphan_sidecar_are_untouched(tmp_path):
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    db = directory / "mandor-review.sqlite"
+    foreign = sqlite3.connect(db)
+    try:
+        assert foreign.execute("PRAGMA journal_mode = WAL").fetchone()[0] == "wal"
+        foreign.execute("CREATE TABLE foreign_data(id INTEGER PRIMARY KEY)")
+        foreign.commit()
+    finally:
+        foreign.close()
+    os.chmod(db, 0o600)
+    before = db.read_bytes()
+    with pytest.raises(ValueError, match="foreign store"), open_store(directory):
+        pytest.fail("unexpected foreign database open")
+    assert list(directory.iterdir()) == [db] and db.read_bytes() == before
+    second = tmp_path / "orphan"
+    second.mkdir(mode=0o700)
+    stale = second / "mandor-review.sqlite-journal"
+    stale.touch(mode=0o600)
+    with pytest.raises(ValueError, match="orphaned"), open_store(second):
+        pytest.fail("unexpected recovery attempt")
+    assert list(second.iterdir()) == [stale] and stale.read_bytes() == b""

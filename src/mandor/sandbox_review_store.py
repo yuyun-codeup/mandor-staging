@@ -29,24 +29,34 @@ def open_store(directory: Path) -> Iterator[SQLiteStore]:
     meta = directory.lstat()
     if not stat.S_ISDIR(meta.st_mode) or not _private(meta):
         raise ValueError("private store directory required")
+    entries = set()
     for child in directory.iterdir():
+        entries.add(child.name)
         meta = child.lstat()
         if not (
             child.name in {_DB, _DB + "-shm", _DB + "-wal", _DB + "-journal"}
             and stat.S_ISREG(meta.st_mode) and _private(meta) and meta.st_nlink == 1
         ):
             raise ValueError("unexpected store entry")
+    if entries and _DB not in entries:
+        raise ValueError("orphaned database sidecars")
     db = directory / _DB
     try:
         fd = os.open(db, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     except FileExistsError:
-        # Read the application marker before opening any operator file for writes.
-        existing = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
-        try:
-            if existing.execute("PRAGMA application_id").fetchone()[0] != _APP_ID:
+        # Even a mode=ro SQLite handle can create sidecars for an unsealed WAL DB.
+        # Inspect the file header first without letting SQLite touch a foreign store.
+        fd = os.open(db, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as src:
+            meta = os.fstat(src.fileno())
+            if not (stat.S_ISREG(meta.st_mode) and _private(meta) and meta.st_nlink == 1):
                 raise ValueError("foreign store")
-        finally:
-            existing.close()
+            header = src.read(100)
+        if not (
+            len(header) == 100 and header[:16] == b"SQLite format 3\\x00"
+            and int.from_bytes(header[68:72], "big") == _APP_ID
+        ):
+            raise ValueError("foreign store")
     else:
         os.close(fd)
         new = sqlite3.connect(db)
