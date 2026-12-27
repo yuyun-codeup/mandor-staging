@@ -1,0 +1,13 @@
+name: Mandor sandbox acceptance
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    name: Mandor sandbox acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check runner arithmetic
+        shell: bash
+        run: test "$((20 + 22))" -eq 42

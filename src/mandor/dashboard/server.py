@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from mandor.dashboard.attachments import Attachments
 from mandor.dashboard.model import Dashboard, Denied, InvalidQuery, Missing, Unavailable
+from mandor.dashboard.pilot import SandboxDesk
 from mandor.project_access import Role
 
 _HEADERS = {
@@ -34,7 +35,7 @@ _LOCAL = "127.0.0.1"
 class DashboardServer(HTTPServer):
     """Own an immutable project, principal, asset directory and session for one launch."""
 
-    def __init__(self, model: Dashboard, assets: Path, port: int = 0):
+    def __init__(self, model: Dashboard | SandboxDesk, assets: Path, port: int = 0):
         self.model = model
         self.assets = assets.resolve(strict=True)
         if not (self.assets / "local.html").is_file():
@@ -51,7 +52,8 @@ class DashboardServer(HTTPServer):
 
     @property
     def launch_url(self) -> str:
-        return f"{self.origin}/#session={self.session}"
+        path = "/sandbox" if isinstance(self.model, SandboxDesk) else "/"
+        return f"{self.origin}{path}#session={self.session}"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -144,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(503, {"error": "source_unavailable"})
 
     def _asset(self, path: str):
-        if path == "/":
+        if path == ("/sandbox" if isinstance(self.server.model, SandboxDesk) else "/"):
             relative, kind = "local.html", "text/html; charset=utf-8"
         elif match := _ASSET.fullmatch(path):
             relative = path.lstrip("/")
@@ -167,10 +169,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Inspect one trusted local Mandor project (read-only)."
     )
-    parser.add_argument(
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
         "--database",
         type=Path,
-        required=True,
         help="existing operator-sealed SQLite backup (rollback format; no sidecars or write bits)",
     )
     parser.add_argument("--project", required=True, help="project bound by the local OS operator")
@@ -192,31 +194,61 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="optional existing Specify preview state (requires --plugin-state)",
     )
+    source.add_argument("--sandbox-observation", type=Path, help="owner-selected sandbox report")
+    parser.add_argument("--sandbox-config", type=Path, help="independently selected target config")
+    parser.add_argument("--expected-run-id", type=int, help="run ID confirmed by the operator")
+    parser.add_argument("--expected-attempt", type=int, help="attempt confirmed by the operator")
     args = parser.parse_args(argv)
     try:
-        if not 0 <= args.port <= 65535 or not args.database.is_file() or args.database.is_symlink():
+        if not 0 <= args.port <= 65535:
             raise ValueError
-        if (args.specify_state and not args.plugin_state) or any(
-            path and (path.is_symlink() or not path.is_file())
-            for path in (args.plugin_state, args.specify_state)
-        ):
-            raise ValueError
-        model = Dashboard(
-            args.database.absolute(),
-            args.project,
-            Role(args.role),
-            secrets.token_bytes(32),
-            Attachments(args.plugin_state, args.specify_state),
-        )
+        if args.sandbox_observation is not None:
+            if (
+                args.specify_state
+                or args.plugin_state
+                or not args.sandbox_config
+                or args.expected_run_id is None
+                or args.expected_attempt is None
+            ):
+                raise ValueError
+            model = SandboxDesk.load(
+                args.sandbox_config,
+                args.sandbox_observation,
+                args.project,
+                Role(args.role),
+                args.expected_run_id,
+                args.expected_attempt,
+            )
+        else:
+            if (
+                args.sandbox_config
+                or args.expected_run_id is not None
+                or args.expected_attempt is not None
+                or not args.database.is_file()
+                or args.database.is_symlink()
+            ):
+                raise ValueError
+            if (args.specify_state and not args.plugin_state) or any(
+                path and (path.is_symlink() or not path.is_file())
+                for path in (args.plugin_state, args.specify_state)
+            ):
+                raise ValueError
+            model = Dashboard(
+                args.database.absolute(),
+                args.project,
+                Role(args.role),
+                secrets.token_bytes(32),
+                Attachments(args.plugin_state, args.specify_state),
+            )
         with DashboardServer(model, args.assets, args.port) as server:
             print("Open this private local session (do not share):", server.launch_url, flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
-    except (OSError, ValueError, Unavailable):
+    except (OSError, ValueError, Unavailable, Denied):
         print(
-            "Cannot start: use a closed, read-only rollback-format backup without sidecars; check assets and port.",
+            "Cannot start: check source, project, role, expected target, assets and port.",
             file=sys.stderr,
         )
         return 2
