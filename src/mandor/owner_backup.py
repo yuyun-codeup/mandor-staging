@@ -16,6 +16,7 @@ from mandor.storage.backup import backup_database, restore_database
 
 _DB = "owner.sqlite"
 _MANIFEST = "manifest.json"
+_RECEIPT = "restore-receipt.json"
 _MAX_DB = 16 * 1024 * 1024
 
 
@@ -73,10 +74,10 @@ def _inspect(root, pins, expected):
     return rows, status, data
 
 
-def _strict_archive(root, status):
+def _strict_archive(root, status, marker=_MANIFEST):
     sha = status["artifact_sha256"]
     _, cas, leaf = tasks._cas(root, status["project_id"], status["attempt_id"], sha)
-    if ({p.name for p in root.iterdir()} != {_DB, _MANIFEST, cas.name}
+    if ({p.name for p in root.iterdir()} != {_DB, marker, cas.name}
             or {p.name for p in cas.iterdir()} != {leaf.name}
             or {p.name for p in leaf.iterdir()} != {sha, sha + ".json"}):
         raise ValueError("foreign archive entries")
@@ -91,6 +92,62 @@ def _manifest(rows, status, data, database_sha):
             "outbox_count": len(rows["outbox_events"]), "task_state": status["task_state"],
             "attempt_state": status["attempt_state"], "gate_state": status["gate_state"],
             "decision": "HOLD", "publish_authorized": False, "release_authorized": False}
+
+
+def _write(path, raw):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as dst:
+        dst.write(raw)
+        dst.flush()
+        os.fsync(dst.fileno())
+
+
+def _proof(root, manifest_sha, graph_sha):
+    folder, database = root.lstat(), (root / _DB).lstat()
+    return tasks.encode({
+        "schema": "mandor.owner-restore-receipt.v1", "manifest_sha256": manifest_sha,
+        "graph_sha256": graph_sha, "restored_database_sha256": tasks.digest(_file(root / _DB, _MAX_DB)),
+        "local_identity_sha256": tasks.digest(tasks.encode(
+            [folder.st_dev, folder.st_ino, database.st_dev, database.st_ino])),
+    }) + b"\n"
+
+
+def verify_restored(archive: Path, restored: Path, pins: tuple, manifest_sha: str) -> dict:
+    """Compare actual archive and reopened result, not the caller's status or a lone receipt."""
+    project, run, commit, artifact = pins
+    tasks._ids(project, run)
+    if not (CANDIDATE.fullmatch(commit) and CHECKSUM.fullmatch(artifact)
+            and CHECKSUM.fullmatch(manifest_sha)):
+        raise ValueError("invalid pins")
+    archive, restored = _path(archive), _path(restored)
+    if archive.is_relative_to(restored) or restored.is_relative_to(archive):
+        raise ValueError("distinct archive and restored copy required")
+    for root in (archive, restored):
+        _db(root)
+    pin = _file(archive / _MANIFEST, 8192)
+    if tasks.digest(pin) != manifest_sha:
+        raise ValueError("manifest pin mismatch")
+    supplied = json.loads(pin)
+    if type(supplied) is not dict or supplied.get("database_sha256") != tasks.digest(_file(archive / _DB, _MAX_DB)):
+        raise ValueError("pinned database bytes changed")
+    with tempfile.TemporaryDirectory(prefix="mandor-reopen-") as tmp:
+        with tasks._store(Path(tmp), create=True) as fresh, fresh.transaction() as c:
+            schema_expected = schema(c)
+        left, original, original_bytes = _inspect(archive, pins, schema_expected)
+        right, result, restored_bytes = _inspect(restored, pins, schema_expected)
+    _strict_archive(archive, original)
+    _strict_archive(restored, result, _RECEIPT)
+    actual = _manifest(left, original, original_bytes, tasks.digest(_file(archive / _DB, _MAX_DB)))
+    if (tasks.encode(actual) + b"\n" != pin or left != right or result != original
+            or original_bytes != restored_bytes
+            or _file(restored / _RECEIPT, 2048) != _proof(restored, manifest_sha, actual["graph_sha256"])
+            or tasks.read_status(restored, project, run) != original):
+        raise ValueError("unverified restore provenance")
+    return {"schema": "mandor.owner-backup-result.v1", "operation": "verify", "manifest_sha256": manifest_sha,
+            "graph_sha256": actual["graph_sha256"], "artifact_sha256": artifact, "project": project,
+            "run": run, "commit": commit, "audit_count": actual["audit_count"], "outbox_count": actual["outbox_count"],
+            "fresh_reopen_verified": True, "provider_used": False, "decision": "HOLD",
+            "publish_authorized": False, "release_authorized": False}
 
 
 def rehearse(operation, source, destination, pins, manifest_sha=None):
@@ -147,14 +204,13 @@ def rehearse(operation, source, destination, pins, manifest_sha=None):
             raise ValueError("fresh reopen disagrees with source graph or bytes")
         out = tasks.encode(manifest) + b"\n"
         if operation == "snapshot":
-            fd = os.open(payload / _MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as dst:
-                dst.write(out)
-                dst.flush()
-                os.fsync(dst.fileno())
+            _write(payload / _MANIFEST, out)
             _strict_archive(payload, status)
+        else:
+            _write(payload / _RECEIPT, _proof(payload, manifest_sha, manifest["graph_sha256"]))
+            _strict_archive(payload, status, _RECEIPT)
         # Chmod protects against casual edits; this copy contains no execution credentials.
-        for name in [_DB, *([_MANIFEST] if operation == "snapshot" else [])]:
+        for name in [_DB, _MANIFEST if operation == "snapshot" else _RECEIPT]:
             (payload / name).chmod(0o400)
         tasks._sync(payload)
         output.mkdir(mode=0o700)  # Exclusive reservation: never replace an existing directory.
@@ -176,13 +232,13 @@ def add_parser(commands):
     parser = commands.add_parser("owner-backup", help="rehearse an isolated owner task backup and restore",
                                  allow_abbrev=False)
     sub = parser.add_subparsers(dest="operation", required=True)
-    for name in ("snapshot", "restore"):
+    for name in ("snapshot", "restore", "verify"):
         p = sub.add_parser(name, allow_abbrev=False)
         p.add_argument("--project", required=True)
         p.add_argument("--run", required=True)
         p.add_argument("--commit", required=True)
         p.add_argument("--artifact-sha256", required=True)
-        p.add_argument("--output", required=True, type=Path)
+        p.add_argument("--restored" if name == "verify" else "--output", dest="output", required=True, type=Path)
         if name == "snapshot":
             p.add_argument("--state-dir", dest="source", required=True, type=Path)
         else:
@@ -192,9 +248,11 @@ def add_parser(commands):
 
 def run(args):
     try:
-        result = rehearse(args.operation, args.source, args.output,
-                          (args.project, args.run, args.commit, args.artifact_sha256),
-                          getattr(args, "manifest_sha256", None))
+        pins = (args.project, args.run, args.commit, args.artifact_sha256)
+        if args.operation == "verify":
+            result = verify_restored(args.source, args.output, pins, args.manifest_sha256)
+        else:
+            result = rehearse(args.operation, args.source, args.output, pins, getattr(args, "manifest_sha256", None))
         print(json.dumps(result, sort_keys=True))
         return 0
     except Exception:  # noqa: BLE001 - raw SQLite, paths and provider content are private.

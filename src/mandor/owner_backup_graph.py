@@ -96,8 +96,12 @@ def validate_run(rows, project, run, commit, artifact, status, data):
     for group in rows.values():
         for row in group:
             for key, value in row.items():
+                if key in {"version", "fencing_token", "attempts", "size_bytes"}:
+                    _need(type(value) is int and (1 if key in {"version", "fencing_token"} else 0) <= value <= 2**53 - 1)
                 if key.endswith("_at") and value is not None:
-                    _need(isinstance(value, str) and len(value) <= 40 and datetime.fromisoformat(value).tzinfo)
+                    _need(isinstance(value, str) and re.fullmatch(
+                        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)", value
+                    ) and datetime.fromisoformat(value).tzinfo)
 
 
 def schema(connection):

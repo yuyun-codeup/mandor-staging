@@ -18,12 +18,15 @@ uv run --locked mandor owner-backup snapshot --state-dir "$S" "${PIN[@]}" --outp
 uv run --locked mandor owner-backup restore --archive "$B/archive" "${PIN[@]}" \
   --manifest-sha256 "$MANIFEST_SHA256" --output "$B/reopened"
 
+# Verifikasi lagi nanti, setelah proses snapshot dan restore berakhir:
+uv run --locked mandor owner-backup verify --archive "$B/archive" --restored "$B/reopened" \
+  --manifest-sha256 "$MANIFEST_SHA256" "${PIN[@]}"
 uv run --locked mandor owner-task status --project "$PROJECT" --run "$RUN_KEY" --state-dir "$B/reopened"
 ```
 
 Untuk wheel yang tepat: ganti `uv run --locked mandor` dengan `uvx --from /lokasi/mandor-0.1.0-py3-none-any.whl mandor` (substitusikan nama berkas wheel yang Anda verifikasi). Kedua direktori output **harus baru**, di bawah parent `0700` milik Anda dan tidak di dalam source. Jangan buka archive publik atau commit isinya: arsip memuat **byte keluaran model privat**. Output CLI hanya pin/digest, hitungan audit/outbox dan status, bukan konten.
 
-**Yang diperiksa:** app ID/store canonical, schema yang tepat, tidak ada project/run lain atau tabel tak dikenal, ikatan task→run→step→attempt/job/lease/gate, SHA asal dan checksum artefak di SQLite/CAS, identitas produsen, receipt native bersih, audit dan outbox. Mandor menulis ulang hanya baris canonical terpilih ke DB baru (bukan menyalin halaman terhapus), menggunakan helper backup/restore SQLite, menulis artefak ke CAS privat, membuka ulang graph serta membaca kembali byte sebenarnya. Status di terminal kedua harus sama dengan sumber. Output `fresh_reopen_verified: true` menandai tahap ini, **bukan** izin menjalankan ulang task.
+**Yang diperiksa:** app ID/store canonical, schema yang tepat, tidak ada project/run lain atau tabel tak dikenal, ikatan task→run→step→attempt/job/lease/gate, SHA asal dan checksum artefak di SQLite/CAS, identitas produsen, receipt native bersih, audit dan outbox. Mandor menulis ulang hanya baris canonical terpilih ke DB baru (bukan menyalin halaman terhapus), menggunakan helper backup/restore SQLite, menulis artefak ke CAS privat, membuka ulang graph serta membaca kembali byte sebenarnya. Status di terminal kedua harus sama dengan sumber. `verify` membandingkan graph dan byte arsip terpin dengan store yang dibuka ulang serta receipt lokal yang terikat ke inode direktori dan database tujuan. State asli, folder hasil `cp`, atau receipt yang ditempel sendiri bukan bukti rehearsal. Identitas inode lokal bukan tanda tangan, remote attestasi atau otoritas rilis. Pakai wheel/revisi yang sama saat restore dan verifikasi. Output `fresh_reopen_verified: true` menandai tahap ini, **bukan** izin menjalankan ulang task.
 
 **Yang tidak dipulihkan:** repo Git/branch/PR, objek S3/GitHub, registry plugin, kredensial/file account atau material token, native provider ledger, Maildir, data proyek lain, konfigurasi infra, atau quota live. Hash pengikat historis di selection bukan kredensial. Ini salinan **inspeksi** dari satu hasil sandbox tertahan untuk review, bukan lingkungan failover yang bisa didispatch atau bukti seluruh layanan pulih. `HOLD` tetap berlaku; tidak menggantikan pengukuran staging, rotasi key, persetujuan manusia atau rilis #12/#53/#36.
 

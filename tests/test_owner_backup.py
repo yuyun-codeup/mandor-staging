@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -47,6 +48,14 @@ def test_real_snapshot_restore_and_readonly_cli_fresh_process(finished, capsys):
     assert hashlib.sha256((archive / "manifest.json").read_bytes()).hexdigest() == digest
     assert call("restore", common, archive, restored, ["--manifest-sha256", digest]) == 0
     second = json.loads(capsys.readouterr().out)
+    base_verify = ["owner-backup", "verify", *common, "--archive", str(archive), "--manifest-sha256", digest]
+    assert cli.main([*base_verify, "--restored", str(restored)]) == 0
+    verified = json.loads(capsys.readouterr().out)
+    assert verified == {**second, "operation": "verify"}
+    assert cli.main([*base_verify, "--restored", str(root)]) == 1
+    moved = base / "copied"
+    shutil.copytree(restored, moved)
+    assert cli.main([*base_verify, "--restored", str(moved)]) == 1
     assert first["graph_sha256"] == second["graph_sha256"]
     assert (second["audit_count"], second["outbox_count"]) == (3, 3)
     assert second["fresh_reopen_verified"] and not second["provider_used"]
@@ -64,7 +73,7 @@ def test_real_snapshot_restore_and_readonly_cli_fresh_process(finished, capsys):
 
 
 @pytest.mark.parametrize("damage", ["project", "run", "commit", "artifact", "missing-cas", "wrong-cas",
-                                     "neighbor", "extra-table", "extra-config", "broken-audit",
+                                     "neighbor", "extra-table", "extra-config", "broken-audit", "version-text",
                                      "overlap", "existing", "symlink", "wrong-db", "wal-header"])
 def test_invalid_source_or_target_does_not_publish(finished, damage, capsys):
     root, base, common, state, calls = finished
@@ -81,7 +90,7 @@ def test_invalid_source_or_target_does_not_publish(finished, damage, capsys):
             path.write_bytes(b"wrong")
         else:
             path.unlink()
-    if damage in ("neighbor", "extra-table", "extra-config", "broken-audit"):
+    if damage in ("neighbor", "extra-table", "extra-config", "broken-audit", "version-text"):
         with sqlite3.connect(db) as con:
             if damage == "neighbor":
                 con.execute("INSERT INTO projects (project_id,name,created_at) VALUES('foreign','secret','now')")
@@ -91,6 +100,8 @@ def test_invalid_source_or_target_does_not_publish(finished, damage, capsys):
                 con.execute("""INSERT INTO project_config_revisions(project_id,revision_id,version,
                                 payload_json,created_at) VALUES(?, 'test', 1, '{}', 'now')""",
                             (state["project_id"],))
+            if damage == "version-text":
+                con.execute("UPDATE tasks SET version='unrelated private note'")
             if damage == "broken-audit":
                 con.execute("DELETE FROM audit_records WHERE action='owner.dispatch.reserved'")
     if damage == "overlap":
