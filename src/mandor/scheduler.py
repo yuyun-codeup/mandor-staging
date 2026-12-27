@@ -193,9 +193,13 @@ class Scheduler:
         now: datetime | None = None,
         run_version: int | None = None,
         step_version: int | None = None,
+        prepare_graph: Callable[[sqlite3.Connection], None] | None = None,
+        job_kind: str = "dispatch",
     ) -> ScheduledAttempt:
         """Create an attempt, lease, dispatch job, and outbox intent atomically."""
 
+        if job_kind not in {"dispatch", "owner_review"}:
+            raise ValueError("Unsupported dispatch kind")
         current = now or datetime.now(UTC)
         attempt_id = attempt_id or f"attempt:{uuid4().hex}"
         job_id = f"dispatch:{attempt_id}"
@@ -204,6 +208,9 @@ class Scheduler:
         now_text = _timestamp(current)
         scheduled_text = _timestamp(scheduled_at or current)
         with self.store.transaction(immediate=True) as connection:
+            if prepare_graph is not None:
+                # The owner graph and canonical scheduled attempt must appear together or not at all.
+                prepare_graph(connection)
             existing = connection.execute(
                 """
                 SELECT * FROM attempts
@@ -220,10 +227,10 @@ class Scheduler:
                 ):
                     raise DomainError(ErrorCode.CONFLICT, "Idempotency key targets another attempt")
                 job = connection.execute(
-                    "SELECT scheduled_at FROM jobs WHERE project_id = ? AND job_id = ?",
+                    "SELECT scheduled_at, kind FROM jobs WHERE project_id = ? AND job_id = ?",
                     (project_id, f"dispatch:{existing['attempt_id']}"),
                 ).fetchone()
-                if job is None or (scheduled_at is not None and job["scheduled_at"] != scheduled_text):
+                if job is None or job["kind"] != job_kind or (scheduled_at is not None and job["scheduled_at"] != scheduled_text):
                     raise DomainError(ErrorCode.CONFLICT, "Idempotency key has a different dispatch schedule")
                 lease = self._read_lease(connection, project_id, existing["lease_id"])
                 if lease is None:
@@ -310,7 +317,7 @@ class Scheduler:
                 (
                     job_id,
                     project_id,
-                    "dispatch",
+                    job_kind,
                     "pending",
                     scheduled_text,
                     lease.lease_id,
