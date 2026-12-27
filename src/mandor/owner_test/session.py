@@ -181,7 +181,9 @@ def validated_coding(pins, receipt, data):
         need(receipt.get("state") == "review_pending", "coding_review_unavailable")
     if pins["provider"] == "grok":
         need(
-            type(receipt.get("attempt")) is int and receipt["attempt"] == pins["source_attempt"],
+            type(receipt.get("attempt")) is int
+            and receipt["attempt"]
+            == (1 if pins["execution_mode"] == "canonical" else pins["source_attempt"]),
             "coding_receipt_scope_mismatch",
         )
     need(

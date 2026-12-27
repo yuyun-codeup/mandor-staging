@@ -192,7 +192,26 @@ def coding(args, pins, recover=False):
         )
     else:
         folder = state / hashlib.sha256(f"grok\0{p}\0{key}".encode()).hexdigest()
-        receipt = read_json(folder / "receipt.json")
+        from argparse import Namespace
+
+        from mandor.grok_review import inspect_saved
+
+        inspected, code = inspect_saved(
+            Namespace(
+                project=p,
+                run_key=key,
+                revision=pins["target"]["head_sha"],
+                sha256=pins["input_sha256"],
+                model=pins["model"],
+                attempt=pins["source_attempt"],
+                state_dir=state,
+            )
+        )
+        need(
+            code == 0 and inspected.pop("private_run_directory") == folder.name,
+            "native_result_unknown",
+        )
+        receipt = inspected
         artifact = folder / "review.txt"
     data = private_bytes(artifact)
     evidence = validated_coding(pins, receipt, data)
@@ -591,7 +610,10 @@ def canonical(args, pins):
             put_bytes(loc, val)
     if not (root / "coding.json").exists():
         write_new_json(root / "coding.json", receipt)
-    need(result(root, pins)[0] == checked, "prior_receipt_conflicts")
+    need(
+        read_json(root / "coding.json") == receipt and result(root, pins)[0] == checked,
+        "prior_receipt_conflicts",
+    )
     witness = {
         "selection_sha256": digest(pins),
         "task_id": proof["task_id"],

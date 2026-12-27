@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -38,6 +39,11 @@ def add_parser(commands):
         "code",
         "recover-code",
         "import-canonical",
+        "canonical-enqueue",
+        "canonical-execute",
+        "canonical-reconcile",
+        "canonical-desk",
+        "verify-restored",
         "specify-record",
         "orca-handoff",
         "registry",
@@ -85,9 +91,20 @@ def add_parser(commands):
         if name == "webhook-reconcile":
             p.add_argument("--allow-github-read", action="store_true")
             p.add_argument("--store-dir", type=Path, required=True)
-        if name == "import-canonical":
+        if name == "canonical-enqueue":
+            p.add_argument("--plugin-revision", type=int, required=True)
+            for item in ("registry", "account-file"):
+                p.add_argument("--" + item, type=Path, required=True)
+        if name == "canonical-desk":
+            p.add_argument("--output", type=Path, required=True)
+        if name == "verify-restored":
+            p.add_argument("--restored", type=Path, required=True)
+            p.add_argument("--archive", type=Path, required=True)
+            p.add_argument("--manifest-sha256", required=True)
+            p.add_argument("--confirm-artifact", required=True)
+        if name in ("import-canonical", "canonical-enqueue", "canonical-desk"):
             p.add_argument("--state-dir", required=True, type=Path)
-        if name == "code":
+        if name in ("code", "canonical-execute"):
             p.add_argument("--allow-github-read", action="store_true")
             p.add_argument(
                 "--tool", type=Path, help="pinned native asset/archive; never an arbitrary command"
@@ -111,7 +128,7 @@ def add_parser(commands):
             p.add_argument("--pr", type=int, required=True)
         if name == "notify":
             p.add_argument("--confirm-event", required=True)
-        if name == "desk":
+        if name in ("desk", "canonical-desk"):
             p.add_argument("--assets", required=True, type=Path)
 
 
@@ -128,7 +145,7 @@ def _next(marked, provider, mode):
         }
     if marked["coding"] == "not_run":
         return {
-            "step": "import-canonical" if mode == "canonical" else "code",
+            "step": "canonical-enqueue" if mode == "canonical" else "code",
             "needs": f"choose one {provider} route; sharing and cost consent only for a new run",
         }
     if marked["local_cas"] == "not_run":
@@ -214,6 +231,8 @@ def status(session, pins):
         "orca",
         "plugin_registry",
         "canonical_scheduler",
+        "canonical_desk",
+        "disposable_restore",
         "webhook",
     )
     marked.update((s, "not_run") for s in all_steps)
@@ -321,6 +340,21 @@ def status(session, pins):
         )
         marked["canonical_scheduler"] = "canonical_task_run_attempt_observed_at_import"
         marked["plugin_registry"] = "revision_pinned_on_canonical_task_not_a_new_invocation"
+        for filename, key, state in (
+            ("canonical-desk.json", "canonical_desk", "sealed_canonical_graph_read_back"),
+            ("canonical-restore.json", "disposable_restore", "fresh_disposable_restore_read_back"),
+        ):
+            if (session / filename).exists():
+                current = read_json(session / filename)
+                need(
+                    current["selection_sha256"] == digest(pins)
+                    and current["canonical_sha256"] == digest(witness)
+                    and current["artifact_sha256"] == code_sha
+                    and current["state"] == state
+                    and all(current[k] is False for k in HOLD),
+                    "canonical_observation_mismatch",
+                )
+                marked[key] = state
     if (session / "plugin.json").exists():
         witness = read_json(session / "plugin.json")
         need(
@@ -373,6 +407,43 @@ def status(session, pins):
         )
     from .session import run_key
 
+    next_step = _next(marked, pins["provider"], pins["execution_mode"])
+    if (session / "canonical-route.json").exists() and marked["coding"] == "not_run":
+        from mandor.owner_task import read_status
+
+        route = read_json(session / "canonical-route.json")
+        need(
+            pins["execution_mode"] == "canonical"
+            and route["selection_sha256"] == digest(pins)
+            and route["run_id"] == run_key(pins),
+            "canonical_route_mismatch",
+        )
+        if (Path(route["state_dir"]) / "owner.sqlite").exists():
+            try:
+                current = read_status(
+                    Path(route["state_dir"]), initial["project_id"], run_key(pins)
+                )
+            except ValueError:
+                # Local failure is not evidence that no dispatch happened.
+                next_step = {
+                    "step": "inspect canonical status",
+                    "needs": "route already pinned; use owner-task status, do not dispatch again",
+                }
+            else:
+                st = current["attempt_state"]
+                if st == "pending" and (session / "canonical-admission.json").exists():
+                    st = "unknown"
+                next_step = {
+                    "step": "canonical-execute"
+                    if st == "pending"
+                    else "import-canonical"
+                    if st == "succeeded"
+                    else "canonical-reconcile",
+                    "needs": {
+                        "pending": "separate cost, source and network consent",
+                        "succeeded": "read existing local result; no provider call",
+                    }.get(st, "observe the existing attempt only; never resend"),
+                }
     return {
         "coding_run_key": run_key(pins),
         "execution_mode": pins["execution_mode"],
@@ -382,7 +453,7 @@ def status(session, pins):
         "selected_provider": pins["provider"],
         "artifact_sha256": code_sha,
         "steps": marked,
-        "next": _next(marked, pins["provider"], pins["execution_mode"]),
+        "next": next_step,
         "staging": "not_established",
         "production": "hold",
         **HOLD,
@@ -475,6 +546,15 @@ def run(args):
                 if args.step == "code" and not (args.session / "coding.json").exists():
                     steps.check_issue(args.session, pins, read_remote=True)
                 out = steps.coding(args, pins, args.step == "recover-code")
+            elif args.step.startswith("canonical-") or args.step == "verify-restored":
+                from . import canonical
+
+                if args.step == "canonical-desk":
+                    out = canonical.desk(args, pins)
+                elif args.step == "verify-restored":
+                    out = canonical.restore(args, pins)
+                else:
+                    out = canonical.operation(args, pins)
             elif args.step == "registry":
                 from . import optional
 
@@ -562,6 +642,7 @@ def run(args):
         )
     except (
         OSError,
+        sqlite3.Error,
         ValueError,
         KeyError,
         TypeError,
