@@ -81,3 +81,28 @@ distribusi](docs/qa/uv-distribution-e2e.md#migrasi-dari-preview-lama).
 
 Tes inti menggunakan fixture tanpa akun provider atau kredensial. Instalasi
 dependensi dilakukan terpisah dari eksekusi fitur.
+
+## Pengamatan sandbox GitHub milik operator
+
+`mandor sandbox` membaca **satu run GitHub Actions yang operator jalankan sendiri**. Tidak ada fallback ke fixture, dispatch, merge, publish, atau persetujuan rilis. Penyiapan lokal dan validasi konfigurasi tidak memerlukan token atau jaringan. Contoh Linux/macOS dari checkout:
+
+```sh
+pilot=$(mktemp -d)
+uv run --locked mandor sandbox init --config "$pilot/config.json"
+# Edit config.json sebelum melanjutkan.
+uv run --locked mandor sandbox doctor --config "$pilot/config.json"
+```
+
+Isi `project_id`, `owner`, `repo`, `repository_id` (ID numerik), `workflow_id` (ID numerik), `branch` dan `head_sha` (40 digit heksadesimal dari revisi sandbox yang kamu periksa). Jangan masukkan alamat API, URL webhook, token, atau secret ke JSON. `doctor` hanya memeriksa bentuk input, **bukan** bukti akses atau kesiapan staging.
+
+Pada repo sandbox terisolasi dan setelah otorisasi yang sesuai, siapkan workflow penerimaan di `.github/workflows/mandor-sandbox-acceptance.yml`, lalu jalankan secara manual dari GitHub Actions pada branch dan revisi yang disetujui. Salin ID run dan nomor attempt dari run tersebut. Siapkan `MANDOR_GITHUB_TOKEN` melalui pengelola secret pada sesi lokal pengguna, terbatas ke repository sandbox dengan metadata, Contents dan Actions **read**. Jangan taruh token di baris perintah, issue, atau chat. Perintah ini membaca target lewat HTTPS, tidak memulai workflow:
+
+```sh
+uv run --locked mandor sandbox observe --config "$pilot/config.json" \
+  --run-id "$RUN_ID" --attempt "$ATTEMPT" --allow-network \
+  --evidence "$pilot/observation-1.json"
+```
+
+Gunakan wheel dari revisi yang sama di luar checkout: ganti `uv run --locked mandor` dengan `uvx --offline --from /path/to/mandor.whl mandor` (gunakan nama wheel yang sesungguhnya). Gunakan direktori lokal privat. File keluaran baru dengan izin `0600` tidak menimpa file lama. Jika run baru mulai, ulangi pada ID/attempt yang sama dengan nama keluaran baru; sesuaikan attempt secara eksplisit bila operator melakukan rerun. Kode keluar `0` untuk sukses, `3` untuk pending/running/unknown, `1` untuk gagal atau error pembacaan, `2` untuk argumen/izin jaringan yang belum diberikan. Laporan hanya untuk inspeksi, tidak mengotorisasi deployment, pilot lain atau rilis, dan tidak membuktikan siapa yang menyimpan file. Jangan unggah laporan sandbox ke issue publik.
+
+Saat `invalid_installation_token`/`access_denied`, periksa masa berlaku token instalasi GitHub App dan izin baca pada repo terpilih; jangan cetak token. Untuk `rate_limited`/`transport_timeout`, tunggu lalu ulangi pembacaan run yang sama. Untuk `repository_mismatch`, `commit_mismatch`, `run_changed`, `run_identity_mismatch` atau bukti job/step yang tidak cocok, **berhenti**, cocokkan target dan workflow secara manual; jangan longgarkan validasi atau memulai run kedua otomatis.

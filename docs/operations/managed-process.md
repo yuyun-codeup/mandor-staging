@@ -12,10 +12,15 @@ Contoh dari checkout yang sudah dipin: pilih berkas nonrahasia dan digest
 resminya dari hasil review terpisah, lalu jalankan:
 
 ```sh
-uv run --locked python -m mandor.runners.owner_process \
+uv run --locked mandor managed-process \
   --state-dir ./pilot-local-state --project sandbox-project --key review-01 \
   --input ./reviewed-acceptance.txt --sha256 "$EXPECTED_CONTENT_SHA256"
 ```
+
+Di luar checkout, gunakan wheel yang cocok dan ganti awalan perintah dengan
+`uvx --offline --from /path/absolut/mandor.whl mandor managed-process`; ganti
+nama wheel contoh dengan nama wheel aktual. Tes distribusi menjalankan kedua
+entrypoint ini, termasuk verifikasi receipt replay tanpa child kedua.
 
 Direktori state harus baru atau privat (mode 0700), khusus untuk pilot ini,
 ditaruh di parent tepercaya yang dikuasai operator; jangan gunakan direktori
