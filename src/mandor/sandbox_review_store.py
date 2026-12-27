@@ -55,7 +55,6 @@ def open_store(directory: Path) -> Iterator[SQLiteStore]:
         finally:
             new.close()
     with SQLiteStore.open(db) as store:
-        store.migrate()
         with store.transaction(immediate=True) as con:
             con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_cursor (
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL,
@@ -86,8 +85,17 @@ def record(store: SQLiteStore, scope: str, expected: int, report: dict) -> tuple
             raise ValueError("store belongs to another selection")
         if (row[1] if row else 0) != expected:
             raise ValueError("concurrent observation; reacquire evidence")
-        if row and row[2] == checksum:
-            return expected, True
+        if row:
+            existing = con.execute("SELECT content FROM sandbox_review_bytes WHERE digest=?",
+                                   (row[2],)).fetchone()
+            if not existing:
+                raise ValueError("previous observation missing")
+            previous = json.loads(existing[0])
+            keys = ("issue_id", "pr_id", "pr_author_id")
+            if digest(previous) != row[2] or any(previous[k] != report[k] for k in keys):
+                raise ValueError("previous observation or provider identity changed")
+            if row[2] == checksum:
+                return expected, True
         if not row:
             con.execute("INSERT INTO projects(project_id,name,created_at) VALUES(?,?,?)",
                         (project, "Sandbox review observations", now))
