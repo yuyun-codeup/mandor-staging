@@ -133,3 +133,5 @@ setiap operasi `execute`; tidak ada persetujuan yang tersimpan untuk tugas berik
 Setiap attempt memakai direktori native 0700 baru dengan nama acak yang baru dicatat saat klaim. Admission plugin terdahulu untuk run key itu ditolak sebelum pengiriman; hasil dari eksekusi langsung sebelumnya tidak dihitung sebagai eksekusi kanonis baru. Reconcile membaca slot native yang sama tanpa menjalankan adapter lagi.
 
 Fencing diperiksa kembali tepat sebelum mediator Codex mengirim request, sebelum Grok memanggil endpoint, atau sebelum Claude memulai proses CLI berbayar. Jika lease atau revisi plugin habis selama preflight, Mandor menahan pengiriman itu. Setelah request atau proses resmi sudah diserahkan, biaya dan hasil akhir tidak dapat dibatalkan oleh SQLite; gunakan status/reconcile tanpa retry otomatis.
+
+Untuk satu hasil canonical yang sudah tertahan di gate review, ikuti [backup/restore operator terikat](owner-backup.md). Arsip lokal bukan izin menjalankan provider atau bukti rilis.

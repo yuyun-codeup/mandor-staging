@@ -44,6 +44,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         claude_cli,
         codex_cli,
         grok_review,
+        owner_backup,
         owner_task_cli,
         provider_pilot,
         sandbox_cli,
@@ -58,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     grok_review.add_parser(commands)
     claude_cli.add_parser(commands)
     owner_test.add_parser(commands)
+    owner_backup.add_parser(commands)
     owner_task_cli.add_parser(commands)
     owner_process.add_parser(commands)
     sandbox_cli.add_parser(commands)
@@ -85,6 +87,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return claude_cli.run(args)
     if args.command == "owner-test":
         return owner_test.run(args)
+    if args.command == "owner-backup":
+        return owner_backup.run(args)
     if args.command == "owner-task":
         return owner_task_cli.run(args)
     if args.command == "managed-process":
