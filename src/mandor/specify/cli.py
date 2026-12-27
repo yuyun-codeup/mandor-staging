@@ -21,7 +21,8 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("specify", help="inspect or simulate Spec Kit workflow data",
                                  allow_abbrev=False)
     sub = parser.add_subparsers(dest="specify_action", required=True)
-    for name in ("inspect", "export", "start", "status", "demo"):
+    for name in ("inspect", "export", "start", "status", "demo", "validate-upstream",
+                 "checkpoint", "checkpoints"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "demo":
             item.description = ("Disposable fixture only. Reads a workflow from stdin; "
@@ -33,6 +34,14 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
             if name in {"start", "status"}:
                 item.add_argument("--state", required=True, help="dedicated local preview database")
                 item.add_argument("--run", required=True, help="synthetic run id")
+            if name in {"checkpoint", "checkpoints"}:
+                item.add_argument("--ledger", type=Path, required=True,
+                                  help="existing private directory for one operator-run ledger")
+                item.add_argument("--run", required=True, help="local operator acceptance run")
+            if name == "checkpoint":
+                item.add_argument("--artifact", type=Path, required=True,
+                                  help="one local non-secret file created in the selected phase")
+                item.add_argument("--step", required=True, help="phase step id from the workflow")
             if name == "start":
                 item.add_argument("--config", required=True, help="opaque configuration revision")
 
@@ -84,7 +93,23 @@ def run(args: argparse.Namespace) -> int:
                 SpecifyWorkflows(getattr(args, "state", ":memory:"), registry=plugins,
                                  access=access, read_only=action != "start") as engine,
             ):
-                if action in {"inspect", "export"}:
+                if action in {"validate-upstream", "checkpoint", "checkpoints"}:
+                    from .owner import checkpoints, validate_upstream
+
+                    def binding() -> int:
+                        return plugins.require(operator, args.project, "specify", "preview").revision
+
+                    revision = binding()
+                    obj = engine.inspect(operator, args.project, _stdin)
+                    if action == "validate-upstream":
+                        result = validate_upstream(obj)
+                    else:
+                        result = checkpoints(
+                            obj, project=args.project, run=args.run, revision=revision,
+                            current_revision=binding, ledger=args.ledger,
+                            step=getattr(args, "step", None), artifact=getattr(args, "artifact", None),
+                        )
+                elif action in {"inspect", "export"}:
                     obj = engine.inspect(operator, args.project, _stdin)
                     if action == "export":
                         print(obj.export_json())

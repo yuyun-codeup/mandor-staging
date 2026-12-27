@@ -65,9 +65,23 @@ def scenarios(command: list[str], cwd: Path, env: dict, source: bytes, storage: 
             or reopened["state"] != "PAUSED" or reopened["current_step"] != "review-spec"
             or reopened["project_id"] != "owner" or reopened["config_revision_id"] != "owner-v1"):
         raise ValueError("invalid persisted scoped workflow status")
+    ledger = storage / "receipts"
+    ledger.mkdir(mode=0o700)
+    artifact = storage / "owner-document.txt"
+    artifact.write_bytes(b"owner acceptance document")
+    pins = (*scope, "--ledger", str(ledger), "--run", "owner-run")
+    observe = ("specify", "checkpoint", *pins, "--step", "specify", "--artifact", str(artifact))
+    captured = invoke(*observe, data=source)
+    if captured != invoke("specify", "checkpoints", *pins, data=json.dumps(exported).encode()):
+        raise ValueError("checkpoint did not survive CLI reopen")
+    if captured != invoke(*observe, data=source) or captured["next_phase"] != "plan":
+        raise ValueError("checkpoint repeat or progress mismatch")
+    artifact.write_bytes(b"changed")
+    invoke(*observe, data=source, denial="checkpoint_conflict")
+    invoke("specify", "validate-upstream", *scope, data=source, denial="pinned_specify_required")
     invoke(*plugin, "disable", "specify", "--expected", "2")
     invoke("specify", "status", *scope, *target, denial="not_enabled")
-    return [*reports, reopened]
+    return [*reports, reopened, captured]
 
 
 def check(wheel: Path) -> dict:
@@ -93,7 +107,7 @@ def check(wheel: Path) -> dict:
     return {"states": [s["state"] for s in first[:3]], "wheel": wheel.name,
             "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
             "fixture_fingerprint": second[0]["fingerprint"], "source_wheel_equal": True,
-            "registry_lifecycle": True, "export_reimport_reopen": True, "external_steps_denied": True,
+            "artifact_checkpoint_reopen": True, "registry_lifecycle": True, "export_reimport_reopen": True, "external_steps_denied": True,
             "publish_authorized": False, "release_decision": "HOLD"}
 
 

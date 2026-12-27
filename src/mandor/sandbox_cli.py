@@ -24,9 +24,11 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("sandbox", help="inspect one operator-run GitHub sandbox workflow",
                                  allow_abbrev=False)
     choices = parser.add_subparsers(dest="sandbox_action", required=True)
-    from mandor import sandbox_maildir_cli, sandbox_review_cli
+    from mandor import sandbox_maildir_cli
 
     sandbox_maildir_cli.add_parser(choices)
+    from mandor import sandbox_review_cli
+
     sandbox_review_cli.add_parser(choices)
     for name, help_text in (
         ("init", "write a new secret-free template (offline)"),

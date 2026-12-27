@@ -14,6 +14,7 @@ mandor = "mandor.cli:main"
 
 # Compatibility for existing pip-based contributors and workflows.
 [project.optional-dependencies]
+s3 = ["botocore==1.45.8"]
 dev = [
   "pytest>=8.0",
   "ruff>=0.6",
@@ -21,7 +22,7 @@ dev = [
 
 # Reuse the legacy extra as the sole list of development tools.
 [dependency-groups]
-dev = ["mandor[dev]"]
+dev = ["mandor[dev,s3]"]
 browser = ["playwright==1.56.0"]
 
 [tool.uv]

@@ -1,0 +1,111 @@
+name: Sandbox owner acceptance (controlled transport)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &sources
+      - ".github/workflows/sandbox-owner-qa.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
+      - "ui/dashboard/reui-preview/**"
+      - "tools/check_sandbox_desk.py"
+      - "tools/check_joined_specify_desk.py"
+      - "docs/qa/owner-uat-quickstart.md"
+      - ".github/workflows/mandor-sandbox-acceptance.yml"
+      - "tools/qa_sandbox_acceptance.py"
+  push:
+    branches: [main]
+    paths: *sources
+
+permissions:
+  contents: read
+
+jobs:
+  checkout-and-wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - name: Prepare exact checkout and wheel
+        run: |
+          uv sync --locked --python 3.11
+          uv build --wheel --no-sources --out-dir "$RUNNER_TEMP/dist"
+      - name: Exercise bound entry points without live provider access
+        shell: bash
+        run: |
+          set -eu
+          uv run --locked --offline python tools/qa_sandbox_acceptance.py
+          work="$(mktemp -d)"
+          wheel=( "$RUNNER_TEMP"/dist/*.whl )
+          test "${#wheel[@]}" = 1
+          cp tools/qa_sandbox_acceptance.py "$work/driver.py"
+          cd "$work"
+          unset PYTHONPATH VIRTUAL_ENV MANDOR_GITHUB_TOKEN
+          export UV_CACHE_DIR="$work/cache" UV_TOOL_DIR="$work/tools" UV_NO_CONFIG=1
+          export UV_PYTHON_DOWNLOADS=never
+          uvx --offline --from "${wheel[0]}" mandor sandbox init --config owner.json
+          uv venv --offline --python "$(command -v python)" "$work/venv"
+          uv pip install --offline --no-index --python "$work/venv/bin/python" "${wheel[0]}"
+          "$work/venv/bin/python" -I driver.py --wheel
+          echo 'Checkout and wheel passed controlled-transport QA. No live provider, staging or release approval.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build matching ReUI assets
+        working-directory: ui/dashboard/reui-preview
+        run: |
+          npm ci --ignore-scripts
+          npm exec --offline -- tsc --noEmit -p tsconfig.local.json
+          npm exec --offline -- vite build --config vite.local.config.mjs
+      - name: Browser-check the actual same wheel and assets before packaging
+        shell: bash
+        run: |
+          set -eu
+          uv sync --locked --group browser --python 3.11
+          wheel=( "$RUNNER_TEMP"/dist/*.whl )
+          test "${#wheel[@]}" = 1
+          uv pip install --offline --no-index --no-deps --reinstall --python .venv/bin/python "${wheel[0]}"
+          .venv/bin/python -I -c 'import mandor,sys; from pathlib import Path; assert Path(mandor.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())'
+          .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python tools/check_sandbox_desk.py --output "$RUNNER_TEMP/uat-browser-proof"
+      - name: Assemble allowlisted runnable bundle (not receipts or screenshots)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/owner-uat"
+          mkdir -p "$bundle"/{dist,desk/assets,desk/licenses,examples}
+          git rev-parse HEAD > "$bundle/source-revision.txt"
+          cp "$RUNNER_TEMP"/dist/mandor-*.whl "$bundle/dist/"
+          assets=ui/dashboard/reui-preview/dist-local
+          cp "$assets/local.html" "$bundle/desk/"
+          cp "$assets/licenses/reui-MIT.txt" "$bundle/desk/licenses/"
+          cp "$assets"/assets/*.css "$assets"/assets/*.js "$bundle/desk/assets/"
+          cp "$bundle/source-revision.txt" "$bundle/desk/"
+          cp docs/qa/owner-uat-quickstart.md "$bundle/MULAI.md"
+          cp .github/workflows/mandor-sandbox-acceptance.yml "$bundle/examples/"
+          .venv/bin/mandor sandbox init --config "$bundle/examples/config.example.json"
+          cd "$bundle"
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../uat.sha256
+          mv ../uat.sha256 MANIFEST.sha256
+          sha256sum -c MANIFEST.sha256
+          archive="$RUNNER_TEMP/uat-check.tar"
+          tar -cf "$archive" .
+          mkdir "$RUNNER_TEMP/unpacked-uat"
+          tar -xf "$archive" -C "$RUNNER_TEMP/unpacked-uat"
+          (cd "$RUNNER_TEMP/unpacked-uat" && sha256sum --strict -c MANIFEST.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mandor-owner-uat-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/owner-uat/
+          if-no-files-found: error
+          retention-days: 14
