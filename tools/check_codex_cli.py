@@ -1,12 +1,15 @@
 """No-account interoperability check with the actual pinned Codex CLI inside Docker."""
 
 import hashlib
+import io
 import json
+import os
 import sys
+import tempfile
+from contextlib import redirect_stdout
+from importlib.metadata import distribution
 from pathlib import Path
-
-from mandor.codex_runtime import container_review
-from mandor.codex_source import git_blob
+from unittest.mock import patch
 
 
 def fixture_response(native, model, deadline):
@@ -48,11 +51,67 @@ def fixture_response(native, model, deadline):
     )
 
 
+class ControlledHTTPS:
+    calls = 0
+    sock = None
+
+    def __init__(self, host, *, timeout, context):
+        assert host == "api.openai.com" and timeout <= 75 and context.check_hostname
+
+    def request(self, method, path, *, body, headers):
+        assert method == "POST" and path == "/v1/responses"
+        assert headers["Authorization"] == "Bearer controlled-ci-value"
+        native = json.loads(body)
+        assert native["max_output_tokens"] == 1500
+        type(self).calls += 1
+        self.body = io.BytesIO(fixture_response(native, native["model"], 1))
+
+    def getresponse(self):
+        return self
+
+    status = 200
+
+    def getheader(self, name, default):
+        return "text/event-stream" if name == "Content-Type" else default
+
+    def read1(self, size):
+        return self.body.read(size)
+
+    def close(self):
+        pass
+
+
+def invoke(entry, cli):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = entry(cli)
+    assert code == 0
+    return json.loads(out.getvalue())
+
+
 if __name__ == "__main__":
     repo, revision, archive = Path.cwd(), sys.argv[1], Path(sys.argv[2])
-    file = "examples/codex/sample.py"
-    pin = hashlib.sha256((repo / file).read_bytes()).hexdigest()
-    blob = git_blob(repo, revision, file, pin)
-    result = container_review(archive, "Review this source:\n" + blob.decode(), "gpt-5.4", fixture_response)
-    assert result == "The sample returns x plus one."
-    print("Official Codex 0.180.0 exec and isolated Responses protocol succeeded; controlled/not live.")
+    name = "examples/codex/sample.py"
+    pin = hashlib.sha256((repo / name).read_bytes()).hexdigest()
+    package = distribution("mandor")
+    entry = next(ep for ep in package.entry_points if ep.group == "console_scripts" and ep.name == "mandor").load()
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        common = ["--checkout", str(repo), "--commit", revision, "--file", name,
+                  "--sha256", pin, "--model", "gpt-5.4", "--project", "ci", "--run-key", "fixture"]
+        state = ["--state-dir", str(root / "state")]
+        cli = ["codex", "run", *common, *state, "--archive", str(archive),
+               "--share-file", "--allow-provider", "--accept-cost"]
+        with patch.dict(os.environ, {"MANDOR_CODEX_API_KEY": "controlled-ci-value"}), patch(
+            "mandor.codex_runtime.http.client.HTTPSConnection", ControlledHTTPS
+        ):
+            assert invoke(entry, ["codex", "plan", *common])["max_requests"] == 1
+            result = invoke(entry, cli)
+            assert result["state"] == "review_pending" and not result["publish_authorized"]
+            assert invoke(entry, cli)["replayed"] and ControlledHTTPS.calls == 1
+            export = root / "private.txt"
+            saved = invoke(entry, ["codex", "receipt", "--project", "ci", "--run-key", "fixture",
+                                   *state, "--output", str(export)])
+            assert saved["artifact_sha256"] == hashlib.sha256(export.read_bytes()).hexdigest()
+            assert export.read_text() == "The sample returns x plus one."
+    print("Installed Mandor + official Codex 0.180.0 + real isolated OS process; controlled HTTPS; NOT LIVE.")
