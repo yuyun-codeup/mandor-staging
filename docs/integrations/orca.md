@@ -155,7 +155,7 @@ repo terdaftar (klon mandiri). File yang diperiksa adalah blob Git di commit itu
 bukan isi working tree yang belum di-commit.
 
 1. Jalankan **satu** tugas coding agent dengan izin dan batas biaya terpisah.
-   `mandor codex`, `mandor claude` dan `mandor grok` menghasilkan
+   `mandor codex`, `mandor claude` dan `mandor grok-review` menghasilkan
    receipt serta teks hasil lokal. Jangan jalankan tugas berbayar kedua hanya
    untuk membuat handoff. Jangan eksekusi teks/proposal.
 2. Untuk Codex gunakan `mandor codex receipt --state-dir "$STATE" --project "$PROJECT" --run-key "$KEY" --output "$PRIVATE/review.txt"`

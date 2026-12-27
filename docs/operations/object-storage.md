@@ -1,5 +1,7 @@
 # Object storage lokal Mandor
 
+Untuk uji AWS S3 sandbox yang diotorisasi operator, lihat [adaptor S3 put/get](sandbox-s3.md). Jalur ini terpisah dari store lokal.
+
 Issue #32 memiliki adapter `LocalObjectStorage` yang durable dan provider-neutral.
 Adapter ini dipakai untuk pengembangan serta rehearsal lokal/fake; ia **tidak**
 terhubung ke object store, provider, credential, staging, publish, atau production.
