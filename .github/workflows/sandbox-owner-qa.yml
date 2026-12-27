@@ -1,0 +1,57 @@
+name: Sandbox owner acceptance (controlled transport)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &sources
+      - ".github/workflows/sandbox-owner-qa.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/mandor/sandbox*.py"
+      - "src/mandor/dashboard/**"
+      - "src/mandor/cli.py"
+      - "tools/qa_sandbox_acceptance.py"
+  push:
+    branches: [main]
+    paths: *sources
+
+permissions:
+  contents: read
+
+jobs:
+  checkout-and-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - name: Prepare exact checkout and wheel
+        run: |
+          uv sync --locked --python 3.11
+          uv build --wheel --no-sources --out-dir "$RUNNER_TEMP/dist"
+      - name: Exercise bound entry points without live provider access
+        shell: bash
+        run: |
+          set -eu
+          uv run --locked --offline python tools/qa_sandbox_acceptance.py
+          work="$(mktemp -d)"
+          wheel=( "$RUNNER_TEMP"/dist/*.whl )
+          test "${#wheel[@]}" = 1
+          cp tools/qa_sandbox_acceptance.py "$work/driver.py"
+          cd "$work"
+          unset PYTHONPATH VIRTUAL_ENV MANDOR_GITHUB_TOKEN
+          export UV_CACHE_DIR="$work/cache" UV_TOOL_DIR="$work/tools" UV_NO_CONFIG=1
+          export UV_PYTHON_DOWNLOADS=never
+          uvx --offline --from "${wheel[0]}" mandor sandbox init --config owner.json
+          uv venv --offline --python "$(command -v python)" "$work/venv"
+          uv pip install --offline --no-index --python "$work/venv/bin/python" "${wheel[0]}"
+          "$work/venv/bin/python" -I driver.py --wheel
+          echo 'Checkout and wheel passed controlled-transport QA. No live provider, staging or release approval.' >> "$GITHUB_STEP_SUMMARY"
