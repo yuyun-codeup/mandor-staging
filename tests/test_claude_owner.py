@@ -143,3 +143,25 @@ def test_prose_or_secret_is_not_a_successful_test_artifact(body):
                           "num_turns": 1, "result": body}).encode()
     with pytest.raises(claude_cli.ClaudeError):
         claude_cli._proposal(payload)
+
+@pytest.mark.parametrize("fail_on", [1, 2])
+def test_reservation_directory_sync_fails_before_any_paid_call(sandbox, monkeypatch, fail_on):
+    _, state, _, common, flags = sandbox
+    synced = []
+    original = claude_cli._call
+
+    def sync(path):
+        synced.append(path)
+        if len(synced) == fail_on:
+            raise OSError("durability unavailable")
+
+    def call(binary, argv, *args, **kw):
+        assert "--print" not in argv, "a non-durable reservation must not incur cost"
+        return original(binary, argv, *args, **kw)
+
+    monkeypatch.setattr(claude_cli, "_sync_directory", sync)
+    monkeypatch.setattr(claude_cli, "_call", call)
+    assert cli.main(["claude", "run", *common, *flags]) == 1
+    assert len(synced) == fail_on
+    assert (next(state.iterdir()) / "reservation.json").exists()
+    assert cli.main(["claude", "run", *common, *flags]) == 3

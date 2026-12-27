@@ -200,11 +200,22 @@ def _proposal(raw: bytes) -> bytes:
     return data
 
 
+def _sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _read_existing(path: Path, target: dict) -> dict:
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ClaudeError("invalid_reservation")
-    reservation = read_json(path / "reservation.json")
+    try:
+        reservation = read_json(path / "reservation.json")
+    except FileNotFoundError:
+        raise ClaudeError("reservation_incomplete_do_not_retry") from None
     if reservation != target:
         raise ClaudeError("run_key_conflict")
     result = path / "receipt.json"
@@ -263,8 +274,15 @@ def _execute(args) -> tuple[dict, int]:
         if not key or len(key) > 1024 or not re.fullmatch(r"sk-ant-[!-~]{12,1000}", key):
             raise ClaudeError("anthropic_api_key_required")
         # Atomic single-use reservation *before* any possible billable invocation.
-        path.mkdir(mode=0o700)
+        try:
+            path.mkdir(mode=0o700)
+        except FileExistsError:
+            raise ClaudeError("run_already_reserved_do_not_retry") from None
         write_new_json(path / "reservation.json", target)
+        # A paid operation must never start unless both directory entries survive
+        # a power loss (file fsync alone does not persist a link or a new directory).
+        _sync_directory(path)
+        _sync_directory(path.parent)
         env["ANTHROPIC_API_KEY"] = key
         try:
             raw = _call(binary, _FLAGS, work, env, _PROMPT + data, seconds=90, limit=131072)
@@ -284,6 +302,7 @@ def _execute(args) -> tuple[dict, int]:
                       "artifact_sha256": None, "review_pending": True}
             code = 3
         write_new_json(path / "receipt.json", report)
+        _sync_directory(path)
         return report, code
 
 
