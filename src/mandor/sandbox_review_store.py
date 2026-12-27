@@ -1,0 +1,119 @@
+"""Atomic historical imports in a dedicated private operator-owned SQLite store."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from mandor.sandbox_review import _canonical, digest
+from mandor.storage.sqlite import SQLiteStore
+
+_DB = "mandor-review.sqlite"
+_APP_ID = 1297240658
+
+
+def _private(meta: os.stat_result) -> bool:
+    return meta.st_uid == os.getuid() and meta.st_mode & 0o077 == 0
+
+
+@contextmanager
+def open_store(directory: Path) -> Iterator[SQLiteStore]:
+    """Require an exclusively controlled directory. Never migrate an arbitrary operator DB."""
+    directory.mkdir(mode=0o700, exist_ok=True)
+    meta = directory.lstat()
+    if not stat.S_ISDIR(meta.st_mode) or not _private(meta):
+        raise ValueError("private store directory required")
+    for child in directory.iterdir():
+        meta = child.lstat()
+        if not (
+            child.name in {_DB, _DB + "-shm", _DB + "-wal", _DB + "-journal"}
+            and stat.S_ISREG(meta.st_mode) and _private(meta) and meta.st_nlink == 1
+        ):
+            raise ValueError("unexpected store entry")
+    db = directory / _DB
+    try:
+        fd = os.open(db, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        # Read the application marker before opening any operator file for writes.
+        existing = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            if existing.execute("PRAGMA application_id").fetchone()[0] != _APP_ID:
+                raise ValueError("foreign store")
+        finally:
+            existing.close()
+    else:
+        os.close(fd)
+        new = sqlite3.connect(db)
+        try:
+            new.execute(f"PRAGMA application_id = {_APP_ID}")
+        finally:
+            new.close()
+    with SQLiteStore.open(db) as store:
+        store.migrate()
+        with store.transaction(immediate=True) as con:
+            con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_cursor (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL,
+                seq INTEGER NOT NULL, digest TEXT NOT NULL)""")
+            con.execute("""CREATE TABLE IF NOT EXISTS sandbox_review_bytes (
+                digest TEXT PRIMARY KEY, content BLOB NOT NULL)""")
+        yield store
+
+
+def revision(store: SQLiteStore, scope: str) -> int:
+    with store.transaction() as con:
+        row = con.execute("SELECT scope,seq FROM sandbox_review_cursor WHERE singleton=1").fetchone()
+    if row is None:
+        return 0
+    if row[0] != scope:
+        raise ValueError("store belongs to another selection")
+    return row[1]
+
+
+def record(store: SQLiteStore, scope: str, expected: int, report: dict) -> tuple[int, bool]:
+    """Persist domain task/run, immutable artifact bytes/link and audit in one transaction."""
+    project, body, checksum = report["project_id"], _canonical(report), digest(report)
+    now = datetime.now(UTC).isoformat()
+    task, run = f"review-task-{scope}", f"review-run-{scope}"
+    with store.transaction(immediate=True) as con:
+        row = con.execute("SELECT scope,seq,digest FROM sandbox_review_cursor").fetchone()
+        if row is not None and row[0] != scope:
+            raise ValueError("store belongs to another selection")
+        if (row[1] if row else 0) != expected:
+            raise ValueError("concurrent observation; reacquire evidence")
+        if row and row[2] == checksum:
+            return expected, True
+        if not row:
+            con.execute("INSERT INTO projects(project_id,name,created_at) VALUES(?,?,?)",
+                        (project, "Sandbox review observations", now))
+            con.execute("INSERT INTO tasks(task_id,project_id,title,state,created_at) "
+                        "VALUES(?,?,?,?,?)", (task, project, f"GitHub issue {report['issue_number']}",
+                                              "observed", now))
+            SQLiteStore._insert_run(con, run, project, task, workflow_id=str(report["workflow_id"]),
+                                    workflow_version=report["head_sha"], engine_id="github-actions",
+                                    engine_version="observed", config_revision_id=scope,
+                                    state="observed")
+        artifact = f"review-artifact-{checksum}"
+        con.execute("""INSERT INTO artifacts(artifact_id,project_id,digest,size_bytes,
+            media_type,backend,uri,created_at) VALUES(?,?,?,?,?,?,?,?)
+            ON CONFLICT(artifact_id) DO NOTHING""", (
+                artifact, project, checksum, len(body), "application/json",
+                "sandbox_review_sqlite", f"urn:mandor:sandbox-review:{checksum}", now))
+        con.execute("INSERT INTO sandbox_review_bytes VALUES(?,?) ON CONFLICT(digest) DO NOTHING",
+                    (checksum, body))
+        seq = expected + 1
+        con.execute("INSERT INTO audit_records(audit_id,project_id,action,actor_id,occurred_at,"
+                    "payload_json) VALUES(?,?,?,?,?,?)", (
+                        f"review-audit-{scope}-{seq}", project, "observe_github_review", "operator",
+                        now, json.dumps({"artifact_id": artifact, "run_id": run, "sequence": seq,
+                                         "decision": report["decision"], "publish_authorized": False})
+                    ))
+        con.execute("""INSERT INTO sandbox_review_cursor VALUES(1,?,?,?)
+            ON CONFLICT(singleton) DO UPDATE SET seq=excluded.seq,digest=excluded.digest""",
+                    (scope, seq, checksum))
+        return seq, False
