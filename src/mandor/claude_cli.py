@@ -166,7 +166,10 @@ def _source(args) -> bytes:
     return data
 
 
-def _proposal(raw: bytes) -> bytes:
+def _proposal(raw: bytes, token: str | None = None) -> bytes:
+    from mandor.codex_source import ReviewError
+    from mandor.provider_redaction import check_private_text
+
     def pairs(items):
         result = {}
         for key, value in items:
@@ -184,8 +187,12 @@ def _proposal(raw: bytes) -> bytes:
     if type(body) is not str or not body.strip() or "\x00" in body:
         raise ClaudeError("invalid_proposal")
     data = body.encode()
-    if (len(data) > 16384 or re.search(rb"(?i)(sk-ant-|github_pat_|gh[pousr]_|-----BEGIN .*PRIVATE KEY)", data)):
+    if len(data) > 16384:
         raise ClaudeError("invalid_proposal")
+    try:
+        check_private_text(body, token)
+    except ReviewError:
+        raise ClaudeError("sensitive_provider_output") from None
     # The artifact is a suggested Python test, not arbitrary prose or a verified test pass.
     try:
         tree = ast.parse(body)
@@ -286,9 +293,7 @@ def _execute(args) -> tuple[dict, int]:
         env["ANTHROPIC_API_KEY"] = key
         try:
             raw = _call(binary, _FLAGS, work, env, _PROMPT + data, seconds=90, limit=131072)
-            payload = _proposal(raw)
-            if key.encode() in payload:
-                raise ClaudeError("invalid_proposal")
+            payload = _proposal(raw, key)
             fd = os.open(path / "proposal.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as out:
                 out.write(payload)

@@ -10,7 +10,9 @@ from .contract import VERSION, OrcaError, Scope, doc, project_snapshot
 from .local import Desktop, observe, read_file
 
 if TYPE_CHECKING:
-    from mandor.plugins import PluginPrincipal, PluginRegistry
+    from mandor.plugins import PluginBinding, PluginPrincipal, PluginRegistry
+
+    from .handoff import Selection
 
 
 class OrcaObserver:
@@ -53,5 +55,32 @@ class OrcaObserver:
             raise OrcaError("desktop_not_configured")
         return observe(self._desktop, self._scope)
 
-    def _require(self) -> None:
-        self._registry.require(self._principal, self._scope.project, "orca", "observe")
+    def handoff(self, selected: Selection, *, allow_local_read: bool = False) -> dict[str, object]:
+        """Observe this desktop and join one operator-captured review, not a provider attestation."""
+        from .handoff import check_git, check_receipt
+
+        initial = self._require().revision
+        if allow_local_read is not True:
+            raise OrcaError("local_read_not_authorized")
+        if self._desktop is None:
+            raise OrcaError("desktop_not_configured")
+        artifact = check_receipt(self._scope, selected)
+        check_git(self._scope, selected)
+        desktop = self.local_status(allow_local_read=True)
+        # Do not attach an observation to a Git checkout or plugin binding changed mid-probe.
+        check_git(self._scope, selected)
+        if self._require().revision != initial:
+            raise OrcaError("plugin_revision_changed")
+        return {
+            "schema": 1, "source": "operator_orca_handoff", "desktop": desktop,
+            "git_binding": "local_git_at_reviewed_commit", "commit_sha": self._scope.primary_head,
+            "input_sha256": selected.source_sha256, "provider_profile": selected.provider,
+            "provider_evidence": "operator_imported_receipt_and_matching_artifact",
+            "artifact_sha256": artifact, "independently_attested_provider_call": False,
+            "agent_invoked_by_orca": False, "session_discovery": "not_performed",
+            "new_provider_calls": 0, "decision": "HOLD", "publish_authorized": False,
+            "release_authorized": False,
+        }
+
+    def _require(self) -> PluginBinding:
+        return self._registry.require(self._principal, self._scope.project, "orca", "observe")

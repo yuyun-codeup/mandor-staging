@@ -185,3 +185,26 @@ def test_wrong_commit_or_source_digest_cannot_reach_provider(sandbox, capsys):
         assert cli.main(["claude", "run", *wrong, *flags]) == 1
         assert not list(state.iterdir())
         assert "working-tree bytes" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("marker", [
+    "Bearer owner-fixture-secret", "xoxb-fake-block-this-value", "xai-fixture-api-value",
+    "sk-test-fixture-private", "AKIAABCDEFGHIJKLMNOP", "API_KEY='privatecredential'",
+    "sk-ant-owner-test-only-fake",
+])
+def test_credential_echo_is_not_persisted(sandbox,monkeypatch,capsys,marker):
+    _,state,pins,common,flags=sandbox
+    real_call=claude_cli._call
+    def called(binary,argv,*args,**kwargs):
+        if "--print" not in argv:
+            return real_call(binary,argv,*args,**kwargs)
+        body="def test_example():\n    assert True  # " + marker
+        return json.dumps({"type":"result","subtype":"success","num_turns":1,"is_error":False,"result":body}).encode()
+    monkeypatch.setattr(claude_cli,"_call",called)
+    assert cli.main(["claude","run",*common,*flags])==3
+    result=capsys.readouterr()
+    assert marker not in result.out and marker not in result.err
+    stored=next(state.iterdir())
+    assert not (stored/"proposal.txt").exists()
+    assert marker not in (stored/"receipt.json").read_text()
+    assert cli.main(["claude","status",*pins])==3
