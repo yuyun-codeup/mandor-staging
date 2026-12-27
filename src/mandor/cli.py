@@ -40,7 +40,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Rehearse a configuration switch and rollback using synthetic data only.",
         allow_abbrev=False,
     )
-    from mandor import owner_task_cli, provider_pilot, sandbox_cli
+    from mandor import owner_backup, owner_task_cli, provider_pilot, sandbox_cli
     from mandor.artifacts import sandbox_s3
     from mandor.orca import cli as orca
     from mandor.plugins import cli as plugins
@@ -49,6 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     owner_task_cli.add_parser(commands)
     owner_process.add_parser(commands)
+    owner_backup.add_parser(commands)
     sandbox_cli.add_parser(commands)
     orca.add_parser(commands)
     provider_pilot.add_parser(commands)
@@ -71,6 +72,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return owner_task_cli.run(args)
     if args.command == "managed-process":
         return owner_process.run(args)
+    if args.command == "owner-backup":
+        return owner_backup.run(args)
     if args.command == "sandbox":
         return sandbox_cli.run(args)
     if args.command == "storage-sandbox":

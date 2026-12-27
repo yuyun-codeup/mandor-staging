@@ -90,3 +90,5 @@ receipt buatan atau menyimpulkan provider gagal. Simpan seluruh direktori
 reconciliation/handoff; menghapusnya menghilangkan proteksi deduplikasi.
 Tidak ada kirim notifikasi, otorisasi publish, tulis repo, atau release
 otomatis. Bukti CI memakai provider/transport terkendali, bukan panggilan hidup.
+
+Untuk satu hasil canonical yang sudah tertahan di gate review, ikuti [backup/restore operator terikat](owner-backup.md). Arsip lokal bukan izin menjalankan provider atau bukti rilis.
