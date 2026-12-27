@@ -15,6 +15,7 @@ from pathlib import Path
 
 from mandor.codex_runtime import VERSION, container_review, native_asset, request_openai
 from mandor.codex_source import ReviewError, git_blob
+from mandor.provider_redaction import check_private_text
 
 _SCOPE = re.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _MODEL = re.compile("(?:gpt-|o[1-9](?:-|$))[A-Za-z0-9.-]{0,60}")
@@ -94,6 +95,8 @@ def _receipt(project, key, row, replayed):
         )
     ):
         raise ReviewError("invalid_stored_receipt")
+    if state == "review_pending":
+        check_private_text(blob.decode("utf-8"))
     return {
         "schema": 1, "source": "owner_codex_cli", "adapter": "codex_cli", "provider": "openai",
         "cli_version": version, "model": model, "model_binding": "requested_or_dated_provider_model",
@@ -155,6 +158,7 @@ def _live(args, content, *, execute=container_review, request=request_openai):
                 raise ReviewError("unverified_review")
             if any(not c.isprintable() and c not in "\t\n\r" for c in answer):
                 raise ReviewError("unsafe_review_text")
+            check_private_text(answer, token)
             data = answer.encode("utf-8")
             if len(data) > 16384:
                 raise ReviewError("unbounded_review")

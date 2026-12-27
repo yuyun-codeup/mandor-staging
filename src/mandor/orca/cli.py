@@ -33,6 +33,18 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         "--allow-local-read", action="store_true", help="allow the local read-only CLI probe"
     )
 
+    handoff = sub.add_parser(
+        "agent-handoff", help="join this desktop to a private completed agent receipt",
+        allow_abbrev=False,
+    )
+    handoff.add_argument("--allow-local-read", action="store_true")
+    handoff.add_argument("--provider", choices=("codex", "claude", "grok"), required=True)
+    handoff.add_argument("--run-key", required=True)
+    handoff.add_argument("--file", required=True, help="relative reviewed Git blob path")
+    handoff.add_argument("--source-sha256", required=True)
+    handoff.add_argument("--receipt", type=Path, required=True)
+    handoff.add_argument("--artifact", type=Path, required=True)
+
 
 def _operator_config_path() -> Path:
     if os.name != "posix":
@@ -95,6 +107,12 @@ def run(args: argparse.Namespace) -> int:
                 result = observer.doctor()
             elif args.orca_command == "snapshot":
                 result = observer.workspace_snapshot(args.file.absolute())
+            elif args.orca_command == "agent-handoff":
+                from .handoff import Selection
+
+                selected = Selection(args.provider, args.run_key, args.file, args.source_sha256,
+                                     args.receipt, args.artifact)
+                result = observer.handoff(selected, allow_local_read=args.allow_local_read)
             elif args.orca_command == "status":
                 result = observer.local_status(allow_local_read=args.allow_local_read)
             else:
